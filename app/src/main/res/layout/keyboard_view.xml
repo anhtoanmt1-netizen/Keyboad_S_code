@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/bg"
+    android:orientation="vertical"
+    android:paddingBottom="4dp">
+
+    <!-- Thanh kéo chỉnh chiều cao (trên cùng): chế độ QUÉT chỉnh khung camera, chế độ GÕ PHÍM chỉnh độ cao phím -->
+    <!-- Hai bên thanh kéo chiếm đúng 52dp mỗi bên (8+43+1 và 6+34+12) nên thanh kéo nằm CHÍNH GIỮA bàn phím. -->
+    <!-- Hàng điều chỉnh chiều cao: giá trị px (nhấn đúp để nhập) → thanh kéo → khóa. Khóa riêng cho bảng Scan và bảng Bàn phím -->
+    <LinearLayout
+        android:id="@+id/handleRow"
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvHeightPx"
+            android:layout_width="43dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="1dp"
+            android:background="@drawable/bg_px"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:text="0 px"
+            android:textColor="@color/muted"
+            android:textSize="7sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/dragHandle"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <View
+                android:layout_width="65dp"
+                android:layout_height="5dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_handle" />
+        </FrameLayout>
+
+        <ImageView
+            android:id="@+id/btnHeightLock"
+            android:layout_width="34dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="12dp"
+            android:contentDescription="Khóa chiều cao"
+            android:padding="5dp"
+            android:src="@drawable/ic_lock_open" />
+    </LinearLayout>
+
+    <!-- Hàng trên: dựng bằng code theo bố cục người dùng chọn (Tùy chỉnh nút Scan) -->
+    <LinearLayout
+        android:id="@+id/topArea"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <!-- MÀN HÌNH QUÉT -->
+    <LinearLayout
+        android:id="@+id/panelScan"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/cameraBox"
+            android:layout_width="match_parent"
+            android:layout_height="228dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_camera"
+            android:clipToOutline="true">
+
+            <androidx.camera.view.PreviewView
+                android:id="@+id/previewView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <com.inventory.scannerkeyboard.ScanOverlayView
+                android:id="@+id/overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ImageView
+                android:id="@+id/imgLogo"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_margin="8dp"
+                android:adjustViewBounds="true"
+                android:background="@null"
+                android:contentDescription="SPX Express"
+                android:src="@drawable/logo_spx" />
+
+            <TextView
+                android:id="@+id/tvHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:layout_marginStart="10dp"
+                android:layout_marginTop="46dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_pill"
+                android:padding="8dp"
+                android:textColor="@color/text"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_pill"
+                android:maxWidth="320dp"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp"
+                android:text="Giữ lâu một biểu tượng để xem hướng dẫn"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+        </FrameLayout>
+
+        <Space android:id="@+id/gapBelowCamera" android:layout_width="match_parent" android:layout_height="6dp" />
+
+        <!-- Hàng nút chức năng dưới: được dựng bằng code theo bố cục người dùng chọn (Tùy chỉnh nút Scan) -->
+        <LinearLayout
+            android:id="@+id/btnArea"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+
+    <!-- Thanh tìm kiếm Clipboard (hiện khi đang gõ từ khóa bằng bàn phím bên dưới) -->
+    <LinearLayout
+        android:id="@+id/searchBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/tvSearch"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_input"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:ellipsize="start"
+            android:textColor="@color/text"
+            android:textColorHint="@color/muted"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/btnSearchDone"
+            style="@style/BtnPrimary"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="Xong" />
+    </LinearLayout>
+
+    <!-- BÀN PHÍM GÕ (các phím được tạo bằng code) -->
+    <LinearLayout
+        android:id="@+id/panelType"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:visibility="gone" />
+
+    <!-- BẢNG CLIPBOARD (dựng bằng code) -->
+    <FrameLayout
+        android:id="@+id/panelClip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <!-- BẢNG SCAN-QR-SPX: WebView ở trên; hàng phím gõ (panelType) được ghép vào spxKeyHost khi có ô nhập -->
+    <LinearLayout
+        android:id="@+id/panelSpx"
+        android:layout_width="match_parent"
+        android:layout_height="330dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/spxWebHost"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/spxKeyHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Hàng cuối cùng: tên người tạo (kiểu chữ và hiệu ứng chỉnh trong Tùy chọn cho nhà phát triển) -->
+    <com.inventory.scannerkeyboard.CreditView
+        android:id="@+id/creditView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" />
+</LinearLayout>
