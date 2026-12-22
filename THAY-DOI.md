@@ -191,3 +191,10 @@ Thay đổi kiến trúc (thay cho cách "bảng SPX nằm trong bàn phím" c�
 
 **Kỹ thuật**: thêm `SpxActivity.kt`; bỏ `SpxPanel.kt`, `SpxFilePickerActivity.kt`, `panelSpx` trong layout; `spx_native.js` rút gọn (xuất file, sao chép, hộp xác nhận, font, Back); `AndroidManifest.xml` khai báo `SpxActivity`. Phiên bản 2.13.0 (versionCode 21).
 **Cần thử trên máy thật**: camera quét trong trang, bảng chọn vị trí lưu và file lưu ra mở được bằng Excel, chọn file DATA, Telex khi gõ Ward.
+
+
+## Bản 2.13.1: nút Thu về bàn phím và hoạt ảnh mở / thu bảng SPX
+1. **Nút "Thu về bàn phím"** (biểu tượng bàn phím) ở đầu trang Scan-Qr-SPX, ngay cạnh nút Cài đặt. Bấm vào thì bảng SPX thu lại và bàn phím hiện lại cho ứng dụng bên dưới. Nút Back khi không còn lớp phủ nào để đóng cũng thu về bàn phím theo cách này.
+2. **Hoạt ảnh**: bấm nút SPX trên bàn phím thì bảng bung ra từ đáy màn hình (chỗ bàn phím) lên toàn màn hình (`spx_open`); thu về thì bảng co lại xuống đáy rồi mờ dần (`spx_close`), màn hình bên dưới đứng yên (`spx_hold`).
+3. Bàn phím tự hiện lại sau khi thu (`ScannerKeyboardService.reshow()`, gọi `requestShowSelf`); phần còn lại của bàn phím không đổi.
+Phiên bản 2.13.1 (versionCode 22). Cần thử trên máy thật: hoạt ảnh mượt, bàn phím hiện lại đúng ứng dụng đang soạn (một số máy / ứng dụng có thể cần chạm lại ô nhập).

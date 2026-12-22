@@ -86,6 +86,7 @@
 
   const css = document.createElement('style');
   css.textContent = [
+    '.ib[hidden]{display:none}',
     '.spx-selov{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}',
     '.spx-selbox{width:100%;max-width:420px;max-height:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r,15px);box-shadow:0 12px 32px rgba(0,0,0,.4);overflow:hidden;display:flex}'
   ].join('\n');
@@ -95,6 +96,9 @@
     const chk = document.getElementById('optSync');
     if (chk) chk.onchange = () => { lsSet(SYNC_KEY, chk.checked ? '1' : '0'); applyTheme(); };
     applyTheme();
+    // Nút "Thu về bàn phím" (cùng hàng với nút Cài đặt): chỉ có khi chạy trong ứng dụng
+    const kb = document.getElementById('btnKb');
+    if (kb && hasNative) { kb.hidden = false; kb.onclick = () => { try { N.closeToKeyboard(); } catch (e) { } }; }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();

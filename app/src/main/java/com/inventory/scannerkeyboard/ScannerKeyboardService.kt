@@ -60,6 +60,18 @@ import java.util.concurrent.Executors
  */
 class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
+    companion object {
+        @Volatile private var instance: ScannerKeyboardService? = null
+
+        /** Màn hình Scan-Qr-SPX vừa thu lại: hiện lại bàn phím cho ứng dụng bên dưới. */
+        fun reshow() {
+            val svc = instance ?: return
+            Handler(Looper.getMainLooper()).postDelayed({
+                try { svc.requestShowSelf(0) } catch (_: Throwable) { }
+            }, 220)
+        }
+    }
+
     // CameraX cần LifecycleOwner, InputMethodService không có sẵn nên tự tạo.
     private val registry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = registry
@@ -216,6 +228,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         registry.currentState = Lifecycle.State.CREATED
         prefs = Prefs(this)
         getSharedPreferences(Prefs.NAME, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
@@ -1162,7 +1175,9 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     /** Nút SPX: mở màn hình Scan-Qr-SPX riêng biệt (toàn màn hình, không nằm trong bàn phím). */
     private fun openSpx() {
         try {
-            startActivity(Intent(this, SpxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Bảng SPX bung ra từ bàn phím (hoạt ảnh mở); bàn phím tự ẩn đi
+            val opts = android.app.ActivityOptions.makeCustomAnimation(this, R.anim.spx_open, R.anim.spx_hold)
+            startActivity(Intent(this, SpxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts.toBundle())
             requestHideSelf(0)
         } catch (_: Throwable) { say("Không mở được Scan-Qr-SPX.") }
     }
@@ -1284,6 +1299,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         try {
             getSharedPreferences(Prefs.NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)
             getSharedPreferences(ThemeStore.NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)

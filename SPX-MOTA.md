@@ -20,7 +20,8 @@ Nhập mã (gõ, quét camera, hoặc máy bắn mã), chọn Tỉnh và Ward th
 - Gõ chữ dùng bàn phím đang chọn của điện thoại (kể cả bàn phím này, có Telex tiếng Việt để tra Ward có dấu).
 - **Xong & xuất Excel**: hiện bảng chọn vị trí lưu của điện thoại (chọn thư mục, đổi tên); Chia sẻ dùng bảng chia sẻ của Android.
 - Màu sắc giữ nguyên như bản gốc (cam / navy, có nút Sáng/Tối); font chữ theo bàn phím (tắt được trong Cài đặt).
-- Nút Back đóng lần lượt các lớp phủ rồi thoát; camera tự nhả khi rời màn hình; dữ liệu đã nhập được giữ.
+- Nút **Thu về bàn phím** (biểu tượng bàn phím, cạnh nút Cài đặt) thu bảng về bàn phím có hoạt ảnh; bấm nút SPX trên bàn phím thì bảng bung ra từ bàn phím.
+- Nút Back đóng lần lượt các lớp phủ rồi thu về bàn phím; camera tự nhả khi rời màn hình; dữ liệu đã nhập được giữ.
 
 ## Đã bỏ
 Game Ocean Life, hiệu ứng mascot, giao diện động, chế độ trò chơi, xoay màn hình, cài app / chia sẻ app, service worker.

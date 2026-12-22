@@ -173,7 +173,7 @@ class SpxActivity : Activity() {
     override fun onBackPressed() {
         // Nút Back: đóng lớp phủ đang mở của trang (quét, cài đặt, bảng xuất...) trước, hết lớp phủ mới thoát
         web.evaluateJavascript("(window.SPXN&&SPXN.back)?SPXN.back():false") { r ->
-            if (r != "true") finish()
+            if (r != "true") closeToKeyboard()
         }
     }
 
@@ -184,6 +184,21 @@ class SpxActivity : Activity() {
         web.stopLoading()
         web.destroy()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ thu về bàn phím
+
+    private var closing = false
+
+    /** Thu bảng SPX về bàn phím: hoạt ảnh co lại xuống đáy màn hình, rồi hiện lại bàn phím cho ứng dụng bên dưới. */
+    private fun closeToKeyboard() {
+        if (closing) return
+        closing = true
+        web.evaluateJavascript("window.SPXN&&SPXN.leave()", null)
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.spx_hold, R.anim.spx_close)
+        ScannerKeyboardService.reshow()
     }
 
     // ------------------------------------------------------------------------------------------------------------ kết quả từ Android
@@ -244,6 +259,12 @@ class SpxActivity : Activity() {
     // ------------------------------------------------------------------------------------------------------------ cầu nối JS (luồng nền của WebView)
 
     private inner class Bridge {
+        /** Nút "Thu về bàn phím" trên đầu trang. */
+        @JavascriptInterface
+        fun closeToKeyboard() {
+            main.post { this@SpxActivity.closeToKeyboard() }
+        }
+
         @JavascriptInterface
         fun copyText(text: String?): Boolean {
             if (text == null) return false

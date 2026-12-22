@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Màn hình bên dưới đứng yên trong lúc bảng SPX mở ra / thu lại -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <alpha
+        android:duration="340"
+        android:fromAlpha="1.0"
+        android:toAlpha="1.0" />
+</set>
