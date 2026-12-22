@@ -195,28 +195,6 @@
         android:layout_height="wrap_content"
         android:visibility="gone" />
 
-    <!-- BẢNG SCAN-QR-SPX: WebView ở trên; hàng phím gõ (panelType) được ghép vào spxKeyHost khi có ô nhập -->
-    <LinearLayout
-        android:id="@+id/panelSpx"
-        android:layout_width="match_parent"
-        android:layout_height="330dp"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <FrameLayout
-            android:id="@+id/spxWebHost"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <LinearLayout
-            android:id="@+id/spxKeyHost"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone" />
-    </LinearLayout>
-
     <!-- Hàng cuối cùng: tên người tạo (kiểu chữ và hiệu ứng chỉnh trong Tùy chọn cho nhà phát triển) -->
     <com.inventory.scannerkeyboard.CreditView
         android:id="@+id/creditView"

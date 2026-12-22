@@ -77,12 +77,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private lateinit var tvSearch: TextView
     private lateinit var panelScan: View
     private lateinit var panelType: LinearLayout
-    private lateinit var panelSpx: LinearLayout        // bảng Scan-Qr-SPX: WebView ở trên, hàng phím gõ ghép bên dưới khi có ô nhập
-    private lateinit var spxWebHost: FrameLayout
-    private lateinit var spxKeyHost: LinearLayout
-    private var spx: SpxPanel? = null
-    private var spxInput = false        // trang SPX đang có ô nhập được chọn: phím gõ được gửi vào trang thay vì ứng dụng bên dưới
-    private var typeDocked = false      // panelType đang nằm trong spxKeyHost (bảng SPX) thay vì trong khung chính
     private lateinit var btnArea: LinearLayout       // hàng nút dưới (bảng Scan)
     private lateinit var topArea: LinearLayout       // hàng nút trên (hiện ở mọi chế độ)
     private lateinit var toolsBox: FrameLayout       // nhóm Công cụ: bảng nổi phía trên bàn phím (PopupWindow)
@@ -145,7 +139,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private var lastActivity = 0L                    // lần quét / bật camera gần nhất (cho tự tắt khi rảnh)
     private var tone: ToneGenerator? = null
 
-    private var mode = 1        // 0 = QUÉT, 1 = GÕ PHÍM, 2 = CLIPBOARD, 3 = SCAN-QR-SPX (mỗi lần bàn phím hiện ra luôn bắt đầu ở GÕ PHÍM, không nhớ bảng đã dùng lần trước)
+    private var mode = 1        // 0 = QUÉT, 1 = GÕ PHÍM, 2 = CLIPBOARD (mỗi lần bàn phím hiện ra luôn bắt đầu ở GÕ PHÍM, không nhớ bảng đã dùng lần trước)
     private var searchActive = false   // đang gõ từ khóa tìm kiếm Clipboard bằng bàn phím
     private var searchText = ""
     private var layer = 0       // 0 chữ, 1 ký hiệu, 2 ký hiệu phụ
@@ -217,9 +211,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private val KEY_ROW_MAX = 72
     private val CLIP_MIN = 120
     private val CLIP_MAX = 420
-    private val SPX_MIN = 200       // dp: chiều cao vùng bảng SPX (WebView + hàng phím ghép)
-    private val SPX_MAX = 640        // dp: mức tối thiểu của giới hạn trên (giới hạn thật = cao hết màn hình, xem spxMaxPx)
-    private val SPX_PREF_MAX = 1600  // dp: giá trị lưu tối đa
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -520,11 +511,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         tvSearch = v.findViewById(R.id.tvSearch)
         panelScan = v.findViewById(R.id.panelScan)
         panelType = v.findViewById(R.id.panelType)
-        panelSpx = v.findViewById(R.id.panelSpx)
-        spxWebHost = v.findViewById(R.id.spxWebHost)
-        spxKeyHost = v.findViewById(R.id.spxKeyHost)
-        typeDocked = false   // khung nhìn mới: panelType nằm lại chỗ gốc
-        spxInput = false
         btnArea = v.findViewById(R.id.btnArea)
         topArea = v.findViewById(R.id.topArea)
         buildToolsBox()
@@ -532,7 +518,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         creditView = v.findViewById(R.id.creditView)
 
         cameraBox.layoutParams.height = dp(prefs.cameraHeightDp.coerceIn(120, 420))
-        panelSpx.layoutParams.height = dp(prefs.spxHeightDp.coerceIn(SPX_MIN, SPX_PREF_MAX))
 
         // --- Hàng trên, hàng dưới và nhóm Công cụ: dựng theo bố cục người dùng chọn ---
         rebuildScanButtons()
@@ -660,7 +645,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         bind(m.getValue("scan"), hint("scan")) { setMode(0) }
         bind(m.getValue("type"), hint("type")) { setMode(1) }
         bind(m.getValue("clip"), hint("clip")) { setMode(2) }
-        bind(m.getValue("spx"), hint("spx")) { setMode(3) }
+        bind(m.getValue("spx"), hint("spx")) { openSpx() }
         bind(m.getValue("settings"), hint("settings")) { confirmOpenSettings() }
         bind(m.getValue("switch"), hint("switch")) { showPicker() }
         bind(m.getValue("hide"), hint("hide")) { requestHideSelf(0) }
@@ -677,7 +662,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             say(if (prefs.dimScreen) "Giảm sáng: ${prefs.dimPercent}%" else "Giảm sáng: TẮT"); afterToolUse("dim")
         }
         bindRepeat(m.getValue("del"), false) { handleDelete() }
-        bind(m.getValue("enter"), hint("enter")) { finishComposing(); if (spxRoute()) spx?.enter() else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+        bind(m.getValue("enter"), hint("enter")) { finishComposing(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
         bind(m.getValue("autoEnter"), hint("autoEnter")) {
             prefs.sendEnter = !prefs.sendEnter; updateUi()
             say(if (prefs.sendEnter) "Tự Enter: BẬT" else "Tự Enter: TẮT"); afterToolUse("autoEnter")
@@ -982,7 +967,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         var startCam = 0
         var startRow = 0
         var startClip = 0
-        var startSpx = 0
         var locked = false
         var lastTickPx = 0      // chiều cao (px) ở lần rung gần nhất khi kéo
         handle.setOnTouchListener { v, e ->
@@ -998,7 +982,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                     startCam = cameraBox.height
                     startRow = rowHeightPx()
                     startClip = clipPanel?.listHeight ?: dp(230)
-                    startSpx = panelSpx.layoutParams.height.let { if (it > 0) it else panelSpx.height }
                     lastTickPx = adjustablePx()
                     if (mode == 0) showHint("Kéo lên để tăng, kéo xuống để giảm chiều cao khung quét.")
                 }
@@ -1008,10 +991,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                         mode == 0 -> {
                             cameraBox.layoutParams.height = (startCam + dy).toInt().coerceIn(dp(120), dp(420))
                             cameraBox.requestLayout()
-                        }
-                        mode == 3 -> {
-                            panelSpx.layoutParams.height = (startSpx + dy).toInt().coerceIn(dp(SPX_MIN), spxMaxPx())
-                            panelSpx.requestLayout()
                         }
                         typing() -> {
                             // 5 hàng phím: chia đều độ chênh cho từng hàng
@@ -1030,7 +1009,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                     val density = resources.displayMetrics.density
                     when {
                         mode == 0 -> prefs.cameraHeightDp = (cameraBox.height / density).toInt().coerceIn(120, 420)
-                        mode == 3 -> { prefs.spxHeightDp = (panelSpx.layoutParams.height / density).toInt().coerceIn(SPX_MIN, SPX_PREF_MAX); prefs.spxFull = false; spx?.setFull(false) }
                         typing() -> if (panelType.childCount > 0) {
                             val px = panelType.getChildAt(0).layoutParams.height
                             prefs.keyRowDp = (px / density / autoRowScale()).toInt().coerceIn(KEY_ROW_MIN, KEY_ROW_MAX)
@@ -1045,14 +1023,13 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
     // ----- Hiển thị px / nhập chính xác / khóa chiều cao (riêng từng bảng: Scan, Bàn phím, Clipboard) -----
     /** 0 = Scan, 1 = Bàn phím, 2 = Clipboard. */
-    private fun heightKind(): Int = if (mode == 0) 0 else if (mode == 3) 3 else if (typing()) 1 else 2
+    private fun heightKind(): Int = if (mode == 0) 0 else if (typing()) 1 else 2
 
-    private fun heightName(): String = when (heightKind()) { 0 -> "bảng Scan"; 1 -> "bảng Bàn phím"; 3 -> "bảng Scan-Qr-SPX"; else -> "bảng Clipboard" }
+    private fun heightName(): String = when (heightKind()) { 0 -> "bảng Scan"; 1 -> "bảng Bàn phím"; else -> "bảng Clipboard" }
 
     private fun isHeightLocked(): Boolean = when (heightKind()) {
         0 -> prefs.lockScanHeight
         1 -> prefs.lockKbHeight
-        3 -> prefs.lockSpxHeight
         else -> prefs.lockClipHeight
     }
 
@@ -1066,7 +1043,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             val n = panelType.childCount
             if (n == 0) 0 else (0 until n).fold(0) { acc, i -> acc + (panelType.getChildAt(i).layoutParams.height.takeIf { h -> h > 0 } ?: rowHeightPx()) }
         }
-        3 -> panelSpx.layoutParams.height.let { if (it > 0) it else panelSpx.height }
         else -> clipPanel?.listHeight ?: 0
     }
 
@@ -1074,7 +1050,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private fun adjustableRange(): IntRange = when (heightKind()) {
         0 -> dp(120)..dp(420)
         1 -> { val n = panelType.childCount.coerceAtLeast(1); n * dp(KEY_ROW_MIN)..n * dp(KEY_ROW_MAX) }
-        3 -> dp(SPX_MIN)..spxMaxPx()
         else -> dp(CLIP_MIN)..dp(CLIP_MAX)
     }
 
@@ -1108,7 +1083,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             when (heightKind()) {
                 0 -> prefs.lockScanHeight = !prefs.lockScanHeight
                 1 -> prefs.lockKbHeight = !prefs.lockKbHeight
-                3 -> prefs.lockSpxHeight = !prefs.lockSpxHeight
                 else -> prefs.lockClipHeight = !prefs.lockClipHeight
             }
             keyHaptic()
@@ -1129,7 +1103,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private fun applyDefaultHeightOnce() {
         if (defaultHeightBusy || (root?.height ?: 0) <= 0) return
         val kind = heightKind()
-        if (kind == 3 || !prefs.heightUnset(kind)) return
+        if (!prefs.heightUnset(kind)) return
         if (adjustablePx() <= 0) return
         defaultHeightBusy = true
         try { applyHeightPx(DEFAULT_TOTAL_PX) } finally { defaultHeightBusy = false }
@@ -1168,13 +1142,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                     prefs.keyRowDp = (base / density / autoRowScale()).toInt().coerceIn(KEY_ROW_MIN, KEY_ROW_MAX)
                 }
             }
-            3 -> {
-                panelSpx.layoutParams.height = adj
-                panelSpx.requestLayout()
-                prefs.spxHeightDp = (adj / density).toInt().coerceIn(SPX_MIN, SPX_PREF_MAX)
-                prefs.spxFull = false
-                spx?.setFull(false)
-            }
             else -> {
                 clipPanel?.setListHeight(adj)
                 prefs.clipHeightDp = (adj / density).toInt().coerceIn(CLIP_MIN, CLIP_MAX)
@@ -1190,6 +1157,14 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private fun confirmOpenSettings() {
         val dlg = confirmDialog ?: ConfirmDialog(this).also { confirmDialog = it }
         dlg.show("Mở cài đặt?", "Bàn phím sẽ ẩn và màn hình cài đặt sẽ được mở. Bạn có muốn mở cài đặt không?", "Mở cài đặt") { openSettings() }
+    }
+
+    /** Nút SPX: mở màn hình Scan-Qr-SPX riêng biệt (toàn màn hình, không nằm trong bàn phím). */
+    private fun openSpx() {
+        try {
+            startActivity(Intent(this, SpxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            requestHideSelf(0)
+        } catch (_: Throwable) { say("Không mở được Scan-Qr-SPX.") }
     }
 
     private fun openSettings() {
@@ -1212,7 +1187,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         sel("scan", mode == 0)
         sel("type", mode == 1)
         sel("clip", mode == 2)
-        sel("spx", mode == 3)
         if ("cam" !in customKeys) btnMap["cam"]?.setImageResource(if (scanning) R.drawable.ic_camera else R.drawable.ic_camera_off)
         if ("sound" !in customKeys) btnMap["sound"]?.setImageResource(if (prefs.keySound) R.drawable.ic_volume else R.drawable.ic_volume_off)
         if ("tools" !in customKeys) btnMap["tools"]?.setImageResource(if (flyoutOpen) R.drawable.ic_close else R.drawable.ic_tune)
@@ -1239,120 +1213,16 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         if (searchActive) { searchActive = false; searchBar.visibility = View.GONE }
         if (mode == 2 && m != 2) clipPanel?.endSelect()
         finishComposing()
-        if (mode == 3 && m != 3) leaveSpx()
         mode = m
         panelScan.visibility = if (m == 0) View.VISIBLE else View.GONE
-        if (m != 3) panelType.visibility = if (m == 1) View.VISIBLE else View.GONE
+        panelType.visibility = if (m == 1) View.VISIBLE else View.GONE
         panelClipHost.visibility = if (m == 2) View.VISIBLE else View.GONE
-        panelSpx.visibility = if (m == 3) View.VISIBLE else View.GONE
         closeFlyout()
         if (m != 0) stopCamera() else if (prefs.autoStart && !scanning) startCamera()
         if (m == 2) clipPanel?.onShown()
-        if (m == 3) enterSpx()
         updateUi()
         updateHeightBar()
     }
-
-    // ----- Bảng Scan-Qr-SPX (WebView) -----
-    private val spxCallbacks = object : SpxPanel.Callbacks {
-        override fun onInputActive(active: Boolean) {
-            if (mode != 3 && active) return
-            spxInput = active
-            updateSpxKeys()
-        }
-
-        override fun onInputChanged() { telex.reset() }   // sang ô khác trên trang: bỏ từ Telex đang gõ dở
-
-        override fun onToggleSize() {
-            prefs.spxFull = !prefs.spxFull
-            applySpxSize()
-            keyHaptic()
-        }
-    }
-
-    private fun statusBarPx(): Int {
-        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
-    }
-
-    /** Chiều cao lớn nhất của vùng SPX (px): vừa đủ để bàn phím phủ gần hết màn hình, như một ứng dụng toàn màn hình. */
-    private fun spxFullPx(): Int {
-        val r = root ?: return dp(SPX_MAX)
-        val overhead = (r.height - (if (panelSpx.visibility == View.VISIBLE) panelSpx.height else 0)).coerceAtLeast(0)
-        val avail = resources.displayMetrics.heightPixels - statusBarPx() - dp(4)
-        return (avail - overhead).coerceAtLeast(dp(SPX_MIN))
-    }
-
-    private fun spxMaxPx(): Int = maxOf(dp(SPX_MAX), spxFullPx())
-
-    /** Đặt chiều cao bảng SPX: toàn màn hình (mặc định) hoặc mức thu nhỏ đã lưu. */
-    private fun applySpxSize() {
-        val r = root ?: return
-        val apply = Runnable {
-            val h = if (prefs.spxFull && !prefs.lockSpxHeight) spxFullPx()
-            else dp(prefs.spxHeightDp.coerceIn(SPX_MIN, SPX_PREF_MAX))
-            panelSpx.layoutParams.height = h
-            panelSpx.requestLayout()
-            spx?.setFull(prefs.spxFull && !prefs.lockSpxHeight)
-            updateHeightBar()
-        }
-        r.post(apply)
-    }
-
-    private fun enterSpx() {
-        val p = spx ?: SpxPanel(this, spxCallbacks).also { spx = it }
-        p.attachTo(spxWebHost)
-        dockTypePanel(true)
-        spxInput = false
-        updateSpxKeys()
-        p.onShown(styleKb)
-        applySpxSize()
-    }
-
-    private fun leaveSpx() {
-        spx?.onHidden()
-        spxInput = false
-        dockTypePanel(false)
-        spxKeyHost.visibility = View.GONE
-    }
-
-    /** Ghép (docked = true) hoặc trả lại (false) hàng phím gõ vào vùng phía dưới WebView của bảng SPX. */
-    private fun dockTypePanel(docked: Boolean) {
-        if (docked == typeDocked) return
-        val rootLl = root as? LinearLayout ?: return
-        (panelType.parent as? ViewGroup)?.removeView(panelType)
-        if (docked) {
-            spxKeyHost.addView(panelType, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            panelType.visibility = View.GONE
-        } else {
-            val at = rootLl.indexOfChild(panelClipHost).coerceAtLeast(0)
-            rootLl.addView(panelType, at, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            panelType.visibility = View.GONE
-        }
-        typeDocked = docked
-        if (docked) applySpxKeyRows() else buildTypePanel()   // trả lại: dựng lại phím với chiều cao hàng đầy đủ
-        applyKbTheme()   // đặt lại bề ngang / căn lề của hàng phím theo giao diện
-    }
-
-    /** Hàng phím trong bảng SPX thấp hơn bảng Bàn phím để chừa chỗ cho trang web phía trên. */
-    private fun applySpxKeyRows() {
-        if (!typeDocked) return
-        val h = (rowHeightPx() * 0.62f).toInt().coerceAtLeast(dp(32))
-        for (i in 0 until panelType.childCount) panelType.getChildAt(i).layoutParams.height = h
-        panelType.requestLayout()
-    }
-
-    private fun updateSpxKeys() {
-        val show = mode == 3 && spxInput
-        spxKeyHost.visibility = if (show) View.VISIBLE else View.GONE
-        panelType.visibility = if (show) View.VISIBLE else View.GONE
-        if (show) applySpxKeyRows()
-        spxWebHost.post { spx?.relayout() }
-        updateHeightBar()
-    }
-
-    /** Phím gõ đang gửi vào ô nhập của trang SPX (thay vì ứng dụng bên dưới). */
-    private fun spxRoute() = mode == 3 && spxInput
 
     private fun showPicker() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
@@ -1387,7 +1257,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             if (flyoutOpen) { flyoutOpen = false; toolsMode = 0; toolsBox.animate().cancel(); hideToolsPanel() }
             rebuildScanButtons()
         }
-        if (themeChanged) { buildTypePanel(); applyKbTheme(); applyScanTheme(); spx?.pushTheme(styleKb) }
+        if (themeChanged) { buildTypePanel(); applyKbTheme(); applyScanTheme() }
         refreshCredit()
     }
 
@@ -1408,7 +1278,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         clipViewer?.dismiss()
         heightKeypad?.dismiss()
         confirmDialog?.dismiss()
-        if (mode == 3) spx?.onHidden()   // đóng camera của trang SPX khi ẩn bàn phím
         stopCamera()
         applyScreenFlags(false)
         registry.currentState = Lifecycle.State.CREATED
@@ -1429,7 +1298,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         soundHolder?.release()
         try { clipMgr?.removePrimaryClipChangedListener(clipListener) } catch (_: Throwable) { }
         clipPanel?.release()
-        spx?.release()
         clipViewer?.dismiss()
         heightKeypad?.dismiss()
         if (::toolsBox.isInitialized) hideToolsPanel()
@@ -1614,8 +1482,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         override fun onSymbol(v: View, s: String) { v.setOnClickListener { type(s) }; pressEffect(v, true) }
         override fun onEnter(v: View) {
             v.setOnClickListener {
-                if (spxRoute()) { finishComposing(); spx?.enter() }
-                else if (searchActive) endSearch() else { finishComposing(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                if (searchActive) endSearch() else { finishComposing(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             }
             pressEffect(v, true)
         }
@@ -1632,7 +1499,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         spaceView = b.spaceView
         applyKbText()
         refreshShift()
-        if (typeDocked) applySpxKeyRows()
         updateHeightBar()
     }
 
@@ -1643,13 +1509,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     }
 
     private fun telexKey(ch: Char) {
-        if (spxRoute()) {   // bảng SPX: soạn Telex ngay trong ô nhập của trang
-            val fresh = telex.isEmpty
-            telex.push(ch)
-            spx?.compose(telex.text(), fresh)
-            lastComposeAt = SystemClock.elapsedRealtime()
-            return
-        }
         val ic = currentInputConnection ?: return
         telex.push(ch)
         ic.setComposingText(telex.text(), 1)
@@ -1658,7 +1517,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
     /** Chèn văn bản thường (kết thúc từ Telex đang gõ dở trước). */
     private fun type(s: String) {
-        if (spxRoute()) { finishComposing(); spx?.insert(s); return }
         if (searchActive) { searchText += s; updateSearchBar(); return }
         finishComposing()
         currentInputConnection?.commitText(s, 1)
@@ -1668,16 +1526,12 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private fun finishComposing() {
         if (!telex.isEmpty) {
             telex.reset()
-            if (spxRoute()) spx?.endCompose() else currentInputConnection?.finishComposingText()
+            currentInputConnection?.finishComposingText()
         }
     }
 
     /** Xóa: nếu đang gõ dở một từ Telex thì bỏ phím cuối của từ đó, ngược lại xóa ký tự như bình thường. */
     private fun handleDelete() {
-        if (spxRoute()) {
-            if (!telex.isEmpty) { telex.backspace(); spx?.compose(if (telex.isEmpty) "" else telex.text(), false) } else spx?.backspace()
-            return
-        }
         if (searchActive) { searchText = searchText.dropLast(1); updateSearchBar(); return }
         if (!telex.isEmpty) {
             telex.backspace()
@@ -1696,7 +1550,6 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     /** Dịch con trỏ sang trái / phải một ký tự (kết thúc chữ Telex đang gõ dở trước). */
     private fun moveCursor(dir: Int) {
         finishComposing()
-        if (spxRoute()) { spx?.moveCaret(dir); if (spaceStyle.swipeHaptic) keyHaptic(); return }
         sendDownUpKeyEvents(if (dir > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
         if (spaceStyle.swipeHaptic) keyHaptic()
     }

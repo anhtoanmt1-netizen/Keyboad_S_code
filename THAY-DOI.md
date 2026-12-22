@@ -180,3 +180,14 @@ Không sửa: `BarcodeAnalyzer.kt`, `ScanOverlayView.kt`, `KeySound.kt`, `TelexE
 4. **Telex bật ở bảng SPX**: gõ tiếng Việt có dấu trong ô Ward / mã ngay trong trang (từ đang gõ dở được thay tại chỗ, Space / Enter / ô khác chốt từ).
 5. **Xuất Excel hoạt động lại**: nguyên nhân là hộp xác nhận "N hàng chưa có Hub/Sort code. Vẫn xuất?" của trình duyệt không hiện được trong WebView nên lệnh xuất bị hủy ngầm. Giờ hộp xác nhận nằm trong trang; toàn bộ logic xuất giữ nguyên bản gốc: cột `SPX Tracking Number`, `Hub Name`, `Sort Code`, `Ward(Optional)`, trang tính `Sheet1`, tên file `order_pool_mass_update_template_vn_with_optional_ward_<yyyymmdd_hhmmss>.xlsx`, tự lưu vào Tải xuống rồi hiện bảng Tải lại / Chia sẻ / Sao chép / Làm mới. Đã kiểm tra bằng cách chạy luồng xuất và đọc lại file .xlsx tạo ra.
 Phiên bản 2.12.1 (versionCode 20).
+
+
+## Bản 2.13.0: Scan-Qr-SPX tách thành màn hình riêng biệt
+Thay đổi kiến trúc (thay cho cách "bảng SPX nằm trong bàn phím" của 2.12.x): Scan-Qr-SPX nay là **một màn hình hoạt động riêng biệt** (`SpxActivity`, toàn màn hình, như một ứng dụng). Nút **SPX** ở hàng trên bàn phím giữ nguyên vị trí và chỉ còn là đường dẫn mở màn hình này.
+1. **Tách rời hoàn toàn khỏi bàn phím**: không còn bảng SPX, hàng phím ghép, định tuyến phím hay chế độ thứ tư trong `ScannerKeyboardService`; bàn phím trở lại đúng như 2.11.1 (chỉ thêm nút SPX mở `SpxActivity`). Bỏ các cài đặt chiều cao bảng SPX. Màn hình SPX có cửa sổ thật nên ô nhập, chọn Tỉnh, cuộn, thu phóng... dùng cơ chế gốc của Android; gõ chữ dùng bàn phím đang chọn của máy (kể cả bàn phím này, có Telex tiếng Việt). Nút Back đóng lần lượt các lớp phủ (quét, cài đặt, bảng xuất) rồi mới thoát; camera được nhả khi rời màn hình.
+2. **"Xong & xuất Excel" hiện bảng chọn vị trí lưu**: sau khi xuất, Android mở bảng chọn thư mục và tên file (`ACTION_CREATE_DOCUMENT`, mặc định đúng tên file gốc); nút Tải lại trong lịch sử cũng vậy. Hủy bảng chọn thì báo "Đã hủy lưu file" và vẫn dùng được nút Tải / Chia sẻ / Sao chép trong bảng kết quả. Nội dung và tên file giữ đúng bản gốc (cột `SPX Tracking Number`, `Hub Name`, `Sort Code`, `Ward(Optional)`, trang tính `Sheet1`).
+3. Giữ từ 2.12.x: màu sắc như bản gốc (cam / navy, nút Sáng/Tối), font chữ theo bàn phím (tắt được trong Cài đặt của trang), không có nút Quét mã nổi, hộp xác nhận xuất Excel nằm trong trang, bỏ game / mascot.
+4. Màn hình SPX khóa chiều dọc, xin quyền Camera ngay khi trang cần quét, chọn file DATA bằng bộ chọn file Android. Dữ liệu (hàng đã nhập, DATA, lịch sử file) vẫn lưu trong bộ nhớ ứng dụng.
+
+**Kỹ thuật**: thêm `SpxActivity.kt`; bỏ `SpxPanel.kt`, `SpxFilePickerActivity.kt`, `panelSpx` trong layout; `spx_native.js` rút gọn (xuất file, sao chép, hộp xác nhận, font, Back); `AndroidManifest.xml` khai báo `SpxActivity`. Phiên bản 2.13.0 (versionCode 21).
+**Cần thử trên máy thật**: camera quét trong trang, bảng chọn vị trí lưu và file lưu ra mở được bằng Excel, chọn file DATA, Telex khi gõ Ward.

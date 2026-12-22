@@ -14,7 +14,7 @@ class Prefs(context: Context) {
 
     private fun getI(k: String, d: Int) = sp.getInt(k, d)
     /** Chiều cao của bảng [kind] (0 Scan, 1 Bàn phím, 2 Clipboard) chưa từng được lưu (cài mới / khôi phục mặc định). */
-    fun heightUnset(kind: Int): Boolean = !sp.contains(when (kind) { 0 -> "camHeight"; 1 -> "keyRowDp"; 3 -> "spxHeightDp"; else -> "clipHeightDp" })
+    fun heightUnset(kind: Int): Boolean = !sp.contains(when (kind) { 0 -> "camHeight"; 1 -> "keyRowDp"; else -> "clipHeightDp" })
 
     /** Xóa chiều cao hàng phím đã lưu để quay về mặc định (1250px tổng). */
     fun resetKeyRow() { sp.edit().remove("keyRowDp").apply() }
@@ -53,8 +53,6 @@ class Prefs(context: Context) {
     var lockScanHeight: Boolean get() = getB("lockScanH", false); set(v) = putB("lockScanH", v)
     var lockKbHeight: Boolean get() = getB("lockKbH", false); set(v) = putB("lockKbH", v)
     var lockClipHeight: Boolean get() = getB("lockClipH", false); set(v) = putB("lockClipH", v)
-    var lockSpxHeight: Boolean get() = getB("lockSpxH", false); set(v) = putB("lockSpxH", v)
-    var spxFull: Boolean get() = getB("spxFull", true); set(v) = putB("spxFull", v)   // bảng SPX mở toàn màn hình (mặc định bật)
 
     /** Thu gọn / mở rộng hai mục trong Cài đặt: "Loại mã được quét" và "Âm thanh gõ phím". */
     var collapseFormats: Boolean get() = getB("colFormats", false); set(v) = putB("colFormats", v)
@@ -80,7 +78,6 @@ class Prefs(context: Context) {
 
     /** Chiều cao vùng danh sách Clipboard (dp). Kéo thanh trên cùng ở bảng Clipboard để đổi. */
     var clipHeightDp: Int get() = getI("clipHeightDp", 225); set(v) = putI("clipHeightDp", v)
-    var spxHeightDp: Int get() = getI("spxHeightDp", 330); set(v) = putI("spxHeightDp", v)   // chiều cao bảng SPX khi thu nhỏ (WebView + hàng phím ghép bên dưới)
 
     /** Bố cục các nút ở hàng dưới của bảng Scan (JSON, xem ScanLayout). Rỗng = mặc định. */
     var scanLayoutJson: String get() = sp.getString("scanLayout", "") ?: ""; set(v) { sp.edit().putString("scanLayout", v).apply() }

@@ -116,7 +116,7 @@ data class ScanLayout(
         val KEYS = DEFAULT_TOP + DEFAULT_BOTTOM + DEFAULT_TOOLS
 
         /** Nút có trạng thái bật / tắt (dùng nền kiểu công tắc, đổi màu khi đang bật). */
-        val TOGGLES = setOf("tools", "scan", "type", "clip", "spx", "cam", "flash", "keepOn", "dim", "autoEnter", "sound")
+        val TOGGLES = setOf("tools", "scan", "type", "clip", "cam", "flash", "keepOn", "dim", "autoEnter", "sound")
         fun isToggle(key: String) = key in TOGGLES
 
         val LABELS = mapOf(
@@ -142,7 +142,7 @@ data class ScanLayout(
             "scan" to "Chuyển sang chế độ quét mã bằng camera.",
             "type" to "Chuyển sang bàn phím gõ chữ, số, ký hiệu.",
             "clip" to "Mở lịch sử Clipboard: dán lại chữ và ảnh đã chép.",
-            "spx" to "Mở bảng Scan-Qr-SPX: nhập mã vận đơn, tự điền Hub / Sort code, xuất Excel.",
+            "spx" to "Mở màn hình Scan-Qr-SPX riêng: nhập mã vận đơn, tự điền Hub / Sort code, xuất Excel.",
             "settings" to "Mở bảng cài đặt của ứng dụng.",
             "switch" to "Đổi sang bàn phím khác (dùng chung mọi bảng).",
             "hide" to "Thu gọn, ẩn bàn phím.",
@@ -173,7 +173,7 @@ data class ScanLayout(
             "scan" to "QUÉT: dùng camera quét mã QR / mã vạch, mã tự nhập vào ô đang chọn.",
             "type" to "GÕ PHÍM: bàn phím đầy đủ để gõ chữ, số, ký hiệu. Camera tự tắt để tiết kiệm pin.",
             "clip" to "CLIPBOARD: xem lại văn bản và hình ảnh đã sao chép, chạm để dán, ghim mục quan trọng.",
-            "spx" to "SCAN-QR-SPX: bảng riêng để nhập mã vận đơn SPX, tự điền Hub / Sort code theo Ward, quét mã bằng camera và xuất Excel. Không gõ vào ô của ứng dụng khác.",
+            "spx" to "SCAN-QR-SPX: mở màn hình riêng (như một ứng dụng) để nhập mã vận đơn SPX, tự điền Hub / Sort code theo Ward, quét mã bằng camera và xuất Excel. Không gõ vào ô của ứng dụng khác.",
             "settings" to "CÀI ĐẶT: mở bảng tùy chỉnh chính của ứng dụng.",
             "switch" to "ĐỔI BÀN PHÍM: chuyển sang bàn phím khác (dùng chung cho mọi bảng).",
             "hide" to "ẨN BÀN PHÍM: thu gọn bàn phím lại.",

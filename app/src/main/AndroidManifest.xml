@@ -3,7 +3,7 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Chỉ bảng Scan-Qr-SPX dùng mạng, và chỉ khi bạn bấm cập nhật DATA từ link Google Sheet / đồng bộ. Trang chạy offline từ bộ nhớ ứng dụng. -->
+    <!-- Chỉ màn hình Scan-Qr-SPX dùng mạng, và chỉ khi bạn bấm cập nhật DATA từ link Google Sheet / đồng bộ. Trang chạy offline từ bộ nhớ ứng dụng. Bàn phím không dùng mạng. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -50,13 +50,16 @@
             android:name=".QrScanActivity"
             android:exported="false" />
 
-        <!-- Bộ chọn file cho bảng Scan-Qr-SPX (bàn phím không tự mở được bộ chọn file) -->
+        <!-- Scan-Qr-SPX: màn hình riêng biệt toàn màn hình, mở từ nút SPX trên bàn phím -->
         <activity
-            android:name=".SpxFilePickerActivity"
+            android:name=".SpxActivity"
             android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:label="Scan-Qr-SPX"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
         <!-- Bàn phím (Input Method Service) -->
         <service
