@@ -39,7 +39,7 @@ import java.io.File
  *  - Web app tải từ assets qua https://appassets.androidplatform.net (có thể dùng camera, localStorage, âm thanh, hoạt động offline).
  *  - Bàn phím chính là bộ gõ nên ô nhập của trang không tự mở bàn phím hệ thống: trang báo [Callbacks.onInputActive],
  *    service hiện hàng phím gõ bên dưới WebView rồi gửi từng phím vào trang bằng [insert] / [backspace] / [enter] / [moveCaret].
- *  - Màu sắc và font lấy từ giao diện bảng "Bàn phím" ([pushTheme]).
+ *  - Màu sắc giữ nguyên như trang gốc; chỉ font chữ đồng bộ theo giao diện bảng "Bàn phím" ([pushTheme]).
  *  - Không dùng chung gì với phần quét mã gốc (CameraX / ML Kit): hai tính năng độc lập, đổi qua lại bằng nút SPX ở hàng trên.
  */
 class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
@@ -47,21 +47,18 @@ class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
     interface Callbacks {
         /** Trang có (hoặc không còn) ô nhập đang chọn: service hiện / ẩn hàng phím gõ. Luôn gọi trên luồng chính. */
         fun onInputActive(active: Boolean)
+
+        /** Ô nhập đang chọn trên trang đổi (hoặc bỏ chọn): bỏ từ Telex đang gõ dở. */
+        fun onInputChanged()
+
+        /** Nút phóng to / thu nhỏ trên đầu trang được bấm. */
+        fun onToggleSize()
     }
 
     companion object {
         const val HOST = "appassets.androidplatform.net"
         const val URL = "https://$HOST/assets/spx/index.html"
         const val FONT_URL = "https://$HOST/assets/fonts/Montserrat.ttf"
-
-        private fun opaque(c: Int) = c or (0xFF shl 24)
-        private fun css(c: Int) = String.format("#%06X", c and 0xFFFFFF)
-        private fun rgb(c: Int) = "${(c shr 16) and 255},${(c shr 8) and 255},${c and 255}"
-        private fun lum(c: Int): Float = (0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255)) / 255f
-        private fun mix(a: Int, b: Int, t: Float): Int {
-            fun ch(s: Int) = ((((a shr s) and 255) * (1f - t)) + (((b shr s) and 255) * t)).toInt().coerceIn(0, 255)
-            return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -117,6 +114,11 @@ class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
     // ------------------------------------------------------------------------------------------------------------ gửi phím vào trang
 
     fun insert(text: String) = js("SPXN.key(${JSONObject.quote(text)})")
+    /** Telex: thay từ đang soạn bằng [text] (fresh = bắt đầu từ mới). */
+    fun compose(text: String, fresh: Boolean) = js("SPXN.compose(${JSONObject.quote(text)},$fresh)")
+    fun endCompose() = js("SPXN.endCompose()")
+    private var fullState = false
+    fun setFull(full: Boolean) { fullState = full; js("SPXN.setFull($full)") }
     fun backspace() = js("SPXN.backspace()")
     fun enter() = js("SPXN.enter()")
     fun moveCaret(dir: Int) = js("SPXN.move($dir)")
@@ -134,24 +136,16 @@ class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
         val json = buildTheme(st).toString()
         pendingTheme = json
         if (loaded) pushPending()
-        web?.setBackgroundColor(opaque(st.bgColor1))
     }
 
     private fun pushPending() {
         val j = pendingTheme ?: return
         web?.evaluateJavascript("window.SPXN&&SPXN.setTheme($j)", null)
+        js("SPXN.setFull($fullState)")
     }
 
+    /** Chỉ font chữ: màu sắc của trang giữ nguyên như bản gốc. */
     private fun buildTheme(st: PanelStyle): JSONObject {
-        val bg = opaque(st.bgColor1)
-        val card = opaque(st.keyColor)
-        val text = opaque(st.textColor)
-        val brand = opaque(st.accentColor)
-        val dark = lum(bg) < 0.5f
-        val muted = mix(text, bg, 0.45f)
-        val line = mix(card, text, 0.20f)
-        val input = if (dark) mix(bg, card, 0.40f) else mix(card, text, 0.06f)
-        val navy = if (dark) mix(card, bg, 0.40f) else text
         val hasFont = try { svc.assets.list("fonts")?.contains("Montserrat.ttf") == true } catch (_: Throwable) { false }
         val fontCss = when (st.fontFamily) {
             0 -> if (hasFont) "\"SpxKb\",\"Montserrat\",system-ui,sans-serif" else "system-ui,sans-serif"
@@ -163,16 +157,6 @@ class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
             else -> "cursive"
         }
         return JSONObject().apply {
-            put("dark", dark)
-            put("bg", css(bg)); put("card", css(card)); put("cardRgb", rgb(card))
-            put("text", css(text)); put("muted", css(muted)); put("line", css(line)); put("input", css(input))
-            put("brand", css(brand)); put("brandRgb", rgb(brand))
-            put("brand2", css(mix(brand, 0xFFFFFFFF.toInt(), 0.22f)))
-            put("brand3", css(mix(brand, 0xFF000000.toInt(), 0.25f)))
-            put("navy", css(navy)); put("navyRgb", rgb(navy))
-            put("t1", "linear-gradient(135deg,${css(mix(card, brand, 0.10f))},${css(card)})")
-            put("t2b", css(mix(card, brand, 0.30f)))
-            put("radius", (st.cornerDp * 2 + 7).coerceIn(6, 28))
             put("fontCss", fontCss)
             if (hasFont) put("fontUrl", FONT_URL)
         }
@@ -284,7 +268,12 @@ class SpxPanel(private val svc: InputMethodService, private val cb: Callbacks) {
     private inner class Bridge {
         @JavascriptInterface
         fun onInput(active: Boolean, @Suppress("UNUSED_PARAMETER") type: String?) {
-            main.post { setInputActive(active) }
+            main.post { cb.onInputChanged(); setInputActive(active) }
+        }
+
+        @JavascriptInterface
+        fun toggleSize() {
+            main.post { cb.onToggleSize() }
         }
 
         @JavascriptInterface

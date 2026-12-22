@@ -171,3 +171,12 @@ Không sửa: `BarcodeAnalyzer.kt`, `ScanOverlayView.kt`, `KeySound.kt`, `TelexE
 - Camera quét trong trang (Html5Qrcode trong WebView của bàn phím) và quyền Camera.
 - Chạm ô nhập, gõ, Enter, thu bàn phím; con trỏ trong ô có thể không nhấp nháy, ô đang gõ được viền sáng thay thế.
 - Chọn file DATA, xuất / chia sẻ Excel, âm báo, tải DATA từ link Google Sheet.
+
+
+## Bản 2.12.1: điều chỉnh bảng Scan-Qr-SPX
+1. **Phóng to toàn màn hình**: bảng SPX mở ra cao gần hết màn hình như một ứng dụng (mặc định). Nút **phóng to / thu nhỏ** ở đầu trang (cạnh nút Sáng/Tối) chuyển qua lại giữa toàn màn hình và mức thu nhỏ đã lưu; vẫn kéo thanh chiều cao hoặc nhập px (nhấn đúp số px) để chọn mức bất kỳ, kéo tay thì bảng chuyển sang chế độ thu nhỏ theo mức đó. Khi gõ, hàng phím ghép bên dưới và trang co lại, tổng chiều cao không đổi. Cài đặt `spxFull` được Xuất / Nhập cùng cài đặt.
+2. **Màu sắc về lại như file gốc**: bỏ đồng bộ màu với bàn phím; trang dùng đúng màu cam / navy ban đầu và nút Sáng/Tối riêng. Chỉ còn đồng bộ **font chữ** theo bàn phím (công tắc "Đồng bộ font chữ với bàn phím" trong Cài đặt của trang, mặc định bật; tắt thì dùng Montserrat gốc).
+3. **Bỏ nút Quét mã nổi** và mục "Vị trí nút Quét mã (bên trái / bên phải)" trong Cài đặt. Quét vẫn dùng nút camera trên từng hàng và quét liên tục.
+4. **Telex bật ở bảng SPX**: gõ tiếng Việt có dấu trong ô Ward / mã ngay trong trang (từ đang gõ dở được thay tại chỗ, Space / Enter / ô khác chốt từ).
+5. **Xuất Excel hoạt động lại**: nguyên nhân là hộp xác nhận "N hàng chưa có Hub/Sort code. Vẫn xuất?" của trình duyệt không hiện được trong WebView nên lệnh xuất bị hủy ngầm. Giờ hộp xác nhận nằm trong trang; toàn bộ logic xuất giữ nguyên bản gốc: cột `SPX Tracking Number`, `Hub Name`, `Sort Code`, `Ward(Optional)`, trang tính `Sheet1`, tên file `order_pool_mass_update_template_vn_with_optional_ward_<yyyymmdd_hhmmss>.xlsx`, tự lưu vào Tải xuống rồi hiện bảng Tải lại / Chia sẻ / Sao chép / Làm mới. Đã kiểm tra bằng cách chạy luồng xuất và đọc lại file .xlsx tạo ra.
+Phiên bản 2.12.1 (versionCode 20).

@@ -4,7 +4,7 @@
    Web app chạy trong WebView nằm TRONG bàn phím, nên bàn phím chính là bộ gõ:
    - Ô nhập trên trang không tự mở bàn phím hệ thống. Chạm vào ô thì trang báo cho bàn phím,
      bàn phím hiện hàng phím gõ ngay bên dưới và gửi từng phím trở lại trang (SPXN.key ...).
-   - Màu sắc, font chữ lấy từ giao diện đang dùng của bàn phím (SPXN.setTheme).
+   - Màu sắc giữ nguyên như bản gốc của trang; chỉ font chữ đồng bộ theo bàn phím (SPXN.setTheme, có thể tắt trong Cài đặt).
    - Chọn Tỉnh (select), xuất / chia sẻ file, sao chép dùng hộp thoại và chức năng của Android.
    Khi mở bằng trình duyệt thường (không có SpxNative) file này không đổi gì cả.
    ============================================================ */
@@ -18,9 +18,7 @@
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 
-  /* ---------------------------------------------------------- 1. Giao diện: màu + font ---------------------------------------------------------- */
-  const THEME_VARS = ['--brand', '--brand-rgb', '--brand2', '--brand3', '--navy', '--navy-rgb', '--bg', '--card', '--card-rgb',
-    '--text', '--muted', '--line', '--input', '--shadow', '--tsh', '--t1', '--t2b', '--r'];
+  /* ---------------------------------------------------------- 1. Font chữ theo bàn phím (màu sắc giữ nguyên như trang gốc) ---------------------------------------------------------- */
   let theme = null;
   const syncOn = () => lsGet(SYNC_KEY, '1') !== '0';
 
@@ -31,37 +29,13 @@
   }
 
   function applyTheme() {
-    const btn = document.getElementById('btnTheme');
-    if (btn) btn.hidden = hasNative && syncOn();
     const chk = document.getElementById('optSync');
     if (chk) chk.checked = syncOn();
-    if (!theme) return;
-    const st = root.style;
-    if (!syncOn()) {                       // trả về giao diện riêng của trang (sáng / tối)
-      THEME_VARS.forEach(v => st.removeProperty(v));
-      fontStyleEl().textContent = '';
-      let saved = null;
-      try { saved = JSON.parse(lsGet('spx_theme', 'null')); } catch (e) { }
-      root.dataset.theme = saved === 'dark' ? 'dark' : (saved === 'light' ? 'light' : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-      return;
-    }
-    const t = theme;
-    root.dataset.theme = t.dark ? 'dark' : 'light';
-    const set = (k, v) => { if (v !== undefined && v !== null && v !== '') st.setProperty(k, v); };
-    set('--brand', t.brand); set('--brand-rgb', t.brandRgb); set('--brand2', t.brand2); set('--brand3', t.brand3);
-    set('--navy', t.navy); set('--navy-rgb', t.navyRgb);
-    set('--bg', t.bg); set('--card', t.card); set('--card-rgb', t.cardRgb);
-    set('--text', t.text); set('--muted', t.muted); set('--line', t.line); set('--input', t.input);
-    set('--shadow', t.dark ? '0 4px 14px rgba(0,0,0,.35)' : '0 4px 14px rgba(' + t.navyRgb + ',.09)');
-    set('--tsh', t.dark ? '0 4px 12px rgba(0,0,0,.25)' : '0 4px 12px rgba(0,0,0,.06)');
-    set('--t1', t.t1); set('--t2b', t.t2b);
-    if (t.radius) set('--r', t.radius + 'px');
+    if (!theme || !syncOn()) { fontStyleEl().textContent = ''; return; }   // tắt đồng bộ: dùng Montserrat gốc của trang
     let css = '';
-    if (t.fontUrl) css += '@font-face{font-family:"SpxKb";src:url("' + t.fontUrl + '") format("truetype");font-weight:100 900;font-display:swap}\n';
-    if (t.fontCss) css += 'body,input,select,button,textarea{font-family:' + t.fontCss + '!important}\n';
+    if (theme.fontUrl) css += '@font-face{font-family:"SpxKb";src:url("' + theme.fontUrl + '") format("truetype");font-weight:100 900;font-display:swap}\n';
+    if (theme.fontCss) css += 'body,input,select,button,textarea{font-family:' + theme.fontCss + '!important}\n';
     fontStyleEl().textContent = css;
-    const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', t.brand || '#EE4E2C');
   }
 
   /* ---------------------------------------------------------- 2. Ô nhập: bàn phím Android gửi phím vào trang ---------------------------------------------------------- */
@@ -109,10 +83,13 @@
     try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { }
   }
 
+  let comp = null;          // vùng đang soạn (Telex): {el, start, len}
+
   function setActive(el) {
     if (el === active) { if (el) ensureVisible(); return; }
     const old = active;
     active = el;
+    comp = null;
     if (old) leave(old);
     if (el) {
       enter(el);
@@ -231,6 +208,44 @@
       fire(el, 'input', { data: String(s || ''), inputType: 'insertFromPaste' });
       return true;
     },
+    compose: function (text, fresh) {         // Telex: thay vùng đang soạn bằng chữ mới (dấu tiếng Việt)
+      const el = active; if (!el) return false;
+      text = String(text || '');
+      if (fresh) comp = null;
+      const v = el.value || '';
+      if (!comp || comp.el !== el) {
+        const [a, b] = selOf(el);
+        comp = { el: el, start: a, len: b - a };
+      }
+      const s0 = comp.start, e0 = comp.start + comp.len;
+      setVal(el, v.slice(0, s0) + text + v.slice(e0), s0 + text.length);
+      comp.len = text.length;
+      fire(el, 'input', { data: text, inputType: 'insertCompositionText' });
+      if (!text) comp = null;
+      return true;
+    },
+    endCompose: function () { comp = null; return true; },
+    confirm: function (msg) {                 // thay hộp xác nhận gốc của trình duyệt (WebView trong bàn phím không hiện được)
+      if (!hasNative) return Promise.resolve(window.confirm(msg));
+      return new Promise(res => {
+        const ov = document.createElement('div');
+        ov.className = 'spx-selov spx-keep';
+        ov.innerHTML = '<div class="spx-selbox" style="flex-direction:column;padding:16px;gap:14px"><div style="font-size:15px;font-weight:700;line-height:1.45"></div><div style="display:flex;gap:10px"><button type="button" class="spx-btn no" style="flex:1;height:42px;border-radius:12px;background:rgba(var(--brand-rgb),.12);color:var(--brand);font-weight:800;font-size:14px">Hủy</button><button type="button" class="spx-btn ok" style="flex:1;height:42px;border-radius:12px;background:var(--brand);color:#fff;font-weight:800;font-size:14px">Vẫn xuất</button></div></div>';
+        ov.firstChild.firstChild.textContent = String(msg);
+        const done = v => { ov.remove(); res(v); };
+        ov.querySelector('.ok').onclick = () => done(true);
+        ov.querySelector('.no').onclick = () => done(false);
+        ov.addEventListener('click', e => { if (e.target === ov) done(false); });
+        document.body.appendChild(ov);
+      });
+    },
+    setFull: function (full) {                // nút phóng to / thu nhỏ trên đầu trang
+      const ic = document.getElementById('fullIco');
+      if (ic) ic.innerHTML = full
+        ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+        : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+      const b = document.getElementById('btnFull'); if (b) b.title = full ? 'Thu nhỏ' : 'Phóng to';
+    },
     closeInput: function () { setActive(null); },
     relayout: function () { ensureVisible(); },
     leave: function () {                      // chuyển khỏi bảng SPX: đóng camera, thu bàn phím
@@ -301,7 +316,8 @@
   css.textContent = [
     'input.spx-act,textarea.spx-act{border-color:var(--brand)!important;box-shadow:0 0 0 3px rgba(var(--brand-rgb),.18)}',
     'html.kbopen header{display:none}',
-    'html.kbopen .bar,html.kbopen .fab{display:none!important}',
+    'html.kbopen .bar{display:none!important}',
+    '.ib[hidden]{display:none}',
     'html.kbopen body{padding-bottom:14px}',
     'html.kbopen main{margin-top:6px}',
     '.spx-selov{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}',
@@ -320,6 +336,8 @@
     const chk = document.getElementById('optSync');
     if (chk) chk.onchange = () => { lsSet(SYNC_KEY, chk.checked ? '1' : '0'); applyTheme(); };
     applyTheme();
+    const bf = document.getElementById('btnFull');
+    if (bf && hasNative) { bf.hidden = false; API.setFull(false); bf.onclick = () => { try { N.toggleSize(); } catch (e) { } }; }
     // Nút Dán cạnh ô link Google Sheet (bàn phím này là bộ gõ nên không có thao tác dán sẵn trong ô)
     const url = document.getElementById('sheetUrl');
     if (hasNative && url && !document.getElementById('spxPaste')) {

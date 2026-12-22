@@ -24,6 +24,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);transition:background .3s,color .3s}
+@font-face{font-family:'Montserrat';src:url('../fonts/Montserrat.ttf') format('truetype');font-weight:100 900;font-display:swap}
 body,input,select,button{font-family:'Montserrat',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(128px + env(safe-area-inset-bottom));overflow-x:hidden;font-size:14px}
 button{font-size:inherit;cursor:pointer;border:0}
@@ -413,6 +414,7 @@ mark{background:rgba(255,196,0,.4);color:inherit;border-radius:4px;padding:0 3px
   <div class="hrow">
     <div class="ttl"><b class="brand">SPX Express</b><span class="clock" id="clock">--:--:--</span></div>
     <button class="ib" id="btnUp" title="Cập nhật DATA" aria-label="Cập nhật DATA"><svg viewBox="0 0 24 24"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></button>
+    <button class="ib" id="btnFull" title="Phóng to / thu nhỏ" aria-label="Phóng to / thu nhỏ" hidden><svg viewBox="0 0 24 24" id="fullIco"></svg></button>
     <button class="ib" id="btnTheme" title="Sáng/Tối" aria-label="Đổi giao diện"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
     <button class="ib" id="btnSet" title="Cài đặt" aria-label="Cài đặt"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   </div>
@@ -473,7 +475,6 @@ mark{background:rgba(255,196,0,.4);color:inherit;border-radius:4px;padding:0 3px
   <button class="btn b2" id="btnDone"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>Xong &amp; xuất Excel</button>
 </div></div>
 
-<button class="fab" id="fab" type="button" aria-label="Quét mã"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10"/></svg><span>Quét mã</span></button>
 
 <div id="sug"></div>
 
@@ -564,8 +565,6 @@ mark{background:rgba(255,196,0,.4);color:inherit;border-radius:4px;padding:0 3px
     <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Cài đặt</h3>
     <div class="sg f1"><label class="l"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>Ngôn ngữ</label>
       <div class="seg" id="segLang"><button type="button" data-v="vi">Tiếng Việt</button><button type="button" data-v="en">English</button></div></div>
-    <div class="sg"><label class="l"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="16" r="2.2"/></svg>Vị trí nút Quét mã</label>
-      <div class="seg" id="segFab"><button type="button" data-v="left">Bên trái</button><button type="button" data-v="right">Bên phải</button></div></div>
     <div class="sg"><label class="l"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>Âm thanh khi nhập thành công</label>
       <label class="sr"><span>1. Mặc định</span><span class="sw"><input type="checkbox" class="snd" value="1"><span></span></span></label>
       <label class="sr"><span>2. Chuông ngân (dịu nhẹ)</span><span class="sw"><input type="checkbox" class="snd" value="2"><span></span></span></label>
@@ -577,7 +576,7 @@ mark{background:rgba(255,196,0,.4);color:inherit;border-radius:4px;padding:0 3px
       <label class="sr"><span>Tự nhảy sang hàng mới khi nhập đủ</span><span class="sw"><input type="checkbox" id="optAuto"><span></span></span></label>
     </div>
     <div class="sg"><label class="l"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Giao diện</label>
-      <label class="sr"><span>Đồng bộ màu &amp; font với bàn phím</span><span class="sw"><input type="checkbox" id="optSync" checked><span></span></span></label></div>
+      <label class="sr"><span>Đồng bộ font chữ với bàn phím</span><span class="sw"><input type="checkbox" id="optSync" checked><span></span></span></label></div>
     <button class="btn b3" id="stClose" type="button">Đóng</button>
   </div>
 </div>
@@ -807,7 +806,7 @@ Object.assign(EN, {"Tính năng nâng cao (cần mật khẩu)": "Advanced featu
 Object.assign(EN, {"Tải file mẫu (.xlsx)": "Download template (.xlsx)", "Mẫu có sẵn dòng Mô tả + Ví dụ cho từng cột; app tự bỏ qua các dòng này khi cập nhật.": "The template includes a Description + Example row for each column; the app ignores these rows when updating.", "Đã tải file mẫu": "Template downloaded"});
 Object.assign(EN, {"Hãy chọn Ward chung ở mục Quét liên tục để tự điền": "Choose the shared Ward in Continuous scan to auto-fill"});
 Object.assign(EN, {"Xem DATA: Tỉnh → Deli station → Ward": "View DATA: Province → Delivery station → Ward", "Sao chép tất cả SPX Tracking Number": "Copy all SPX Tracking Numbers", "Nhập mật khẩu": "Enter password", "Hủy": "Cancel", "Xóa hết": "Clear", "DATA hiện tại": "Current DATA", "Xem trước cập nhật": "Update preview", "Cách cập nhật": "Update mode", "Gộp vào DATA hiện có": "Merge into current DATA", "Thay thế toàn bộ": "Replace all", "Áp dụng cho": "Apply to", "Chỉ máy này (cá nhân)": "This device only (personal)", "Toàn hệ thống (mọi người)": "System-wide (everyone)", "Tìm tỉnh, Deli station, Ward, Sort code…": "Search province, station, ward, sort code…", "Đóng": "Close"});
-Object.assign(EN, {"Đồng bộ màu & font với bàn phím": "Sync colors & font with keyboard", "Dán link từ Clipboard": "Paste link from Clipboard"});
+Object.assign(EN, {"Đồng bộ font chữ với bàn phím": "Sync font with keyboard", "Dán link từ Clipboard": "Paste link from Clipboard"});
 const EN_RE = [
   [/^Đã sao chép (\d+) mã SPX$/, (m, a) => 'Copied ' + a + ' SPX codes'],
   [/^(.+) · (\d+) dòng$/, (m, a, b) => a + ' · ' + b + ' rows'],
@@ -2003,13 +2002,6 @@ $('#dCopy').onclick = async () => {
   setTimeout(() => { b.classList.remove('done'); t.textContent = old; }, 1600);
 };
 
-/* ---------- Nút nổi Quét mã (góc dưới trái) ---------- */
-$('#fab').onclick = () => {
-  let r = rows[curIndex()];
-  if(!r || r.track) r = rows.find(x => !x.track && !x.ward) || addRow();   // hàng đang xem còn trống thì quét vào đó
-  const el = rowEl(r.id); if(el) goTo(el);
-  openScanner(r.id);
-};
 addEventListener('focusin', e => { if(e.target.matches && e.target.matches('input,select')) document.body.classList.add('typing'); });
 addEventListener('focusout', () => setTimeout(() => { if(!(document.activeElement && document.activeElement.matches('input,select'))) document.body.classList.remove('typing'); }, 150));
 
@@ -2082,13 +2074,13 @@ async function shareFile(file){        // gọi trực tiếp từ thao tác ch�
     downloadFile(file); toast('Không mở được chia sẻ, đã tải file về máy', 'info');
   }
 }
-$('#btnDone').onclick = () => {
+$('#btnDone').onclick = async () => {
   const filled = rows.filter(r => r.track);
   if(!filled.length) return toast('Chưa có mã SPX nào', 'err');
   const dups = filled.filter(isDup).length;
   if(dups){ beep(false); return toast(`Còn ${dups} mã trùng, hãy xóa trước khi xuất`, 'err'); }
   const bad = filled.filter(r => !r.hub || !r.sort).length;
-  if(bad && !confirm(`${bad} hàng chưa có Hub/Sort code. Vẫn xuất?`)) return;
+  if(bad && !(await SPXN.confirm(`${bad} hàng chưa có Hub/Sort code. Vẫn xuất?`))) return;
   const aoa = [['SPX Tracking Number','Hub Name','Sort Code','Ward(Optional)'], ...filled.map(r => [r.track, r.hub, r.sort, ''])];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = [{wch:26},{wch:28},{wch:22},{wch:16}];
@@ -2135,12 +2127,10 @@ function updateLS(){                                   // cập nhật các lớ
 async function applyOrient(gesture){ updateLS(); setTimeout(updateLS, 350); }
 addEventListener('resize', updateLS);
 addEventListener('orientationchange', () => setTimeout(updateLS, 250));
-function applyFab(){ $('#fab').classList.toggle('right', S.fab === 'right'); }
 function whenGames(cb){ if(window.SPXGames) cb(); else addEventListener('load', cb, { once:true }); }
 function applyMode(){ document.body.classList.remove('gamemode'); $('#sortApp').hidden = false; emit(); }
 function syncSet(){
   $$('#segLang button').forEach(b => b.classList.toggle('on', b.dataset.v === S.lang));
-  $$('#segFab button').forEach(b => b.classList.toggle('on', b.dataset.v === S.fab));
   $$('.snd').forEach(i => i.checked = +i.value === S.sound);
   $('#vol').value = S.vol; $('#volTxt').textContent = S.vol + '%';
   $('#optAuto').checked = S.auto; $$('#segOri button').forEach(b => b.classList.toggle('on', b.dataset.v === S.orient));
@@ -2149,7 +2139,6 @@ $('#btnSet').onclick = () => { syncSet(); stOv.classList.add('show'); };
 $('#stClose').onclick = () => stOv.classList.remove('show');
 stOv.addEventListener('click', e => { if(e.target === stOv) stOv.classList.remove('show'); });
 $$('#segLang button').forEach(b => b.onclick = () => { S.lang = b.dataset.v; saveS(); applyLang(); syncSet(); });
-$$('#segFab button').forEach(b => b.onclick = () => { S.fab = b.dataset.v; saveS(); applyFab(); syncSet(); });
 $$('.snd').forEach(i => i.onchange = () => {
   if(!i.checked){ syncSet(); return; }                 // luôn có đúng 1 lựa chọn
   S.sound = +i.value; saveS(); syncSet(); if(S.sound !== 4) beep(true, S.sound);
@@ -2167,7 +2156,7 @@ $('#pwNo').onclick = () => pwDone(false);
 $('#pwIn').addEventListener('keydown', e => { if(e.key === 'Enter') $('#pwOk').click(); });
 
 /* ---------- Khởi động ---------- */
-loadData().then(() => { rows.forEach(resolve); resolve(batch); renderAll(); syncCont(); renderHistory(); applyFab(); updateLS(); applyOrient(false); applyLang(); applyMode(); syncSet(); syncCheck(); });
+loadData().then(() => { rows.forEach(resolve); resolve(batch); renderAll(); syncCont(); renderHistory(); updateLS(); applyOrient(false); applyLang(); applyMode(); syncSet(); syncCheck(); });
 })();
 </script>
 </body>
