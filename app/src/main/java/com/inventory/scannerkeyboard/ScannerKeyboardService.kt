@@ -136,7 +136,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
     private val handler = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val analyzer = BarcodeAnalyzer({ SystemClock.elapsedRealtime() < busyUntil }, { code -> onCode(code) }, { prefs.scanFormats })
+    private val analyzer = BarcodeAnalyzer({ SystemClock.elapsedRealtime() < busyUntil }, { code -> lastScanAt = SystemClock.elapsedRealtime(); onCode(code) }, { prefs.scanFormats })
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
@@ -144,6 +144,15 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private var scanning = false
     private var torchOn = false
     private var windowVisible = false
+
+    // Giữ nguyên bảng đang dùng khi cửa sổ bàn phím chỉ chớp tắt / hiện lại ngay sau một lần quét
+    // (ứng dụng bên dưới thường ẩn rồi hiện lại bàn phím khi nhận Enter hoặc chuyển sang ô nhập kế tiếp).
+    @Volatile private var lastScanAt = 0L      // lần cuối camera nhận được mã
+    private var hiddenAt = 0L                  // lúc cửa sổ bàn phím vừa ẩn
+    private var scanWasOn = false              // camera đang chạy lúc cửa sổ ẩn
+    private val KEEP_AFTER_SCAN_MS = 10_000L   // cửa sổ ẩn trong khoảng này sau lần quét cuối thì xét là hệ quả của lần quét
+    private val KEEP_AFTER_SCAN_GAP_MS = 6_000L // ...và hiện lại trong khoảng này thì giữ bảng Quét
+    private val KEEP_SHORT_HIDE_MS = 1_500L    // ẩn rồi hiện lại trong khoảng này: coi là chớp tắt, giữ bảng
     private var flyoutOpen = false
 
     private val lastSeen = HashMap<String, Long>() // chống trùng: chỉ chứa các mã đã được nhận
@@ -1251,14 +1260,21 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         windowVisible = true
         registry.currentState = Lifecycle.State.RESUMED
         lastSeen.clear()
-        // Mỗi lần bàn phím hiện ra đều mở ở bảng GÕ PHÍM, không giữ lại Quét / Clipboard của lần dùng trước
-        // (chỉ tính khi cửa sổ bàn phím hiện lại, còn chuyển ô nhập khác lúc đang quét thì không bị đổi bảng).
-        if (root != null && mode != 1) setMode(1)
+        // Mỗi lần bàn phím được tắt rồi mở lại đều vào bảng GÕ PHÍM, không giữ lại Quét / Clipboard của lần dùng trước.
+        // Ngoại lệ: cửa sổ chỉ chớp tắt / hiện lại ngay (ứng dụng bên dưới xử lý Enter, chuyển ô nhập sau khi quét) thì
+        // giữ nguyên bảng đang dùng, để quét liên tục không bị nhảy về bảng Gõ phím.
+        val now = SystemClock.elapsedRealtime()
+        val hiddenFor = now - hiddenAt
+        val transient = mode != 1 && hiddenAt > 0L && (
+            hiddenFor < KEEP_SHORT_HIDE_MS ||                                          // chớp tắt thật nhanh
+            (hiddenAt - lastScanAt < KEEP_AFTER_SCAN_MS && hiddenFor < KEEP_AFTER_SCAN_GAP_MS)   // ẩn ngay sau lần quét rồi hiện lại sớm
+        )
+        if (root != null && mode != 1 && !transient) setMode(1)
         syncFromSettings()
         if (prefs.keySound) sounds()
         ingestClipboard(true) // lấy nội dung đã sao chép trong lúc bàn phím chưa chạy
         applyScreenFlags(true)
-        if (mode == 0 && prefs.autoStart && !scanning && root != null) startCamera()
+        if (mode == 0 && !scanning && root != null && (prefs.autoStart || (transient && scanWasOn))) startCamera()
     }
 
     /**
@@ -1287,6 +1303,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     override fun onWindowHidden() {
         super.onWindowHidden()
         windowVisible = false
+        hiddenAt = SystemClock.elapsedRealtime()
+        scanWasOn = scanning
         handler.removeCallbacks(repeatRunnable)   // đang giữ phím Xóa mà bàn phím ẩn đi thì dừng lặp
         telex.reset()
         if (::toolsBox.isInitialized) { flyoutOpen = false; toolsMode = 0; toolsBox.animate().cancel(); hideToolsPanel() }

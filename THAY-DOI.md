@@ -198,3 +198,12 @@ Thay đổi kiến trúc (thay cho cách "bảng SPX nằm trong bàn phím" c�
 2. **Hoạt ảnh**: bấm nút SPX trên bàn phím thì bảng bung ra từ đáy màn hình (chỗ bàn phím) lên toàn màn hình (`spx_open`); thu về thì bảng co lại xuống đáy rồi mờ dần (`spx_close`), màn hình bên dưới đứng yên (`spx_hold`).
 3. Bàn phím tự hiện lại sau khi thu (`ScannerKeyboardService.reshow()`, gọi `requestShowSelf`); phần còn lại của bàn phím không đổi.
 Phiên bản 2.13.1 (versionCode 22). Cần thử trên máy thật: hoạt ảnh mượt, bàn phím hiện lại đúng ứng dụng đang soạn (một số máy / ứng dụng có thể cần chạm lại ô nhập).
+
+
+## Bản 2.13.2: sửa lỗi đang quét bị nhảy về bảng Gõ phím
+**Lỗi**: đang ở bảng Quét, sau mỗi lần quét (mã được gõ vào ô và gửi Enter) bàn phím tự nhảy về bảng Gõ phím. Nguyên nhân: ứng dụng bên dưới thường ẩn rồi hiện lại cửa sổ bàn phím khi nhận Enter / chuyển sang ô nhập kế tiếp, mà mỗi lần cửa sổ hiện lại (`onWindowShown`) bàn phím đều đặt lại bảng Gõ phím.
+**Sửa**: vẫn giữ quy tắc "tắt rồi mở lại bàn phím thì mặc định vào bảng Gõ phím, không nhớ bảng Quét / Clipboard của lần trước". Chỉ thêm ngoại lệ cho trường hợp cửa sổ chớp tắt / hiện lại do hệ quả của lần quét:
+- cửa sổ ẩn rồi hiện lại trong vòng 1,5 giây, hoặc
+- cửa sổ ẩn trong vòng 10 giây sau lần quét cuối và hiện lại trong vòng 6 giây
+thì giữ nguyên bảng đang dùng; nếu camera đang chạy lúc cửa sổ ẩn thì tự bật lại (kể cả khi tắt "tự bật camera"). Ẩn bàn phím chủ động rồi mở lại sau đó (quá các mốc trên) vẫn vào bảng Gõ phím. Lõi quét (`onCode`, `BarcodeAnalyzer`) không sửa; chỉ ghi lại thời điểm nhận mã ở chỗ gọi.
+Phiên bản 2.13.2 (versionCode 23). Cần thử trên máy thật với đúng ứng dụng bạn đang quét vào; nếu ứng dụng đó ẩn bàn phím lâu hơn các mốc trên thì cho mình biết thời gian để chỉnh.
