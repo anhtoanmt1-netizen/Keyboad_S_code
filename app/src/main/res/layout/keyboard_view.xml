@@ -178,6 +178,59 @@
             android:text="Xong" />
     </LinearLayout>
 
+    <!-- THANH GỢI Ý VĂN BẢN: nằm giữa hàng nút trên và dãy phím gõ (chỉ hiện ở bảng Gõ phím) -->
+    <LinearLayout
+        android:id="@+id/suggestBar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/sg1"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:singleLine="true"
+            android:textSize="16sp" />
+        <View
+            android:id="@+id/sgD1"
+            android:layout_width="1dp"
+            android:layout_height="20dp" />
+        <TextView
+            android:id="@+id/sg2"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:singleLine="true"
+            android:textSize="16sp" />
+        <View
+            android:id="@+id/sgD2"
+            android:layout_width="1dp"
+            android:layout_height="20dp" />
+        <TextView
+            android:id="@+id/sg3"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:singleLine="true"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <!-- BÀN PHÍM GÕ (các phím được tạo bằng code) -->
     <LinearLayout
         android:id="@+id/panelType"

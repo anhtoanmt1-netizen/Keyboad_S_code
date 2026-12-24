@@ -26,6 +26,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.PopupWindow
@@ -153,6 +157,20 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private val KEEP_AFTER_SCAN_MS = 10_000L   // cửa sổ ẩn trong khoảng này sau lần quét cuối thì xét là hệ quả của lần quét
     private val KEEP_AFTER_SCAN_GAP_MS = 6_000L // ...và hiện lại trong khoảng này thì giữ bảng Quét
     private val KEEP_SHORT_HIDE_MS = 1_500L    // ẩn rồi hiện lại trong khoảng này: coi là chớp tắt, giữ bảng
+
+    // ----- Thanh gợi ý văn bản (học thói quen gõ + gợi ý sửa lỗi) -----
+    private lateinit var suggestBar: LinearLayout
+    private val sgViews = arrayOfNulls<TextView>(3)
+    private val sgDividers = arrayOfNulls<View>(2)
+    private val suggestStore: SuggestStore by lazy { SuggestStore(applicationContext) }
+    private val suggestExec: ExecutorService = Executors.newSingleThreadExecutor()
+    private var suggestSeq = 0
+    private var suggestSlots: List<SuggestSlot> = emptyList()
+    private var suggestCtx: SuggestCtx? = null
+    private var suggestFieldOk = false      // ô nhập hiện tại có cho gợi ý không (không phải mật khẩu / email / URL / số...)
+    private var suggestLearnOk = false      // ô nhập có cho học không (ứng dụng yêu cầu ẩn danh thì không học)
+    private var suggestResetSeen = -1
+    private val suggestRun = Runnable { refreshSuggest() }
     private var flyoutOpen = false
 
     private val lastSeen = HashMap<String, Long>() // chống trùng: chỉ chứa các mã đã được nhận
@@ -499,6 +517,9 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         telex.reset() // sang ô nhập khác: bỏ từ đang gõ dở
+        suggestFieldOk = suggestFieldAllowed(info)
+        suggestLearnOk = info != null && (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
+        scheduleSuggest()
     }
 
     /** Người dùng chạm sang chỗ khác trong ô nhập → kết thúc từ đang gõ dở. */
@@ -513,6 +534,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             telex.reset()
             currentInputConnection?.finishComposingText()
         }
+        scheduleSuggest()   // con trỏ đổi chỗ / ô nhập đổi nội dung: gợi ý lại theo ngữ cảnh mới
     }
 
     // =====================================================================
@@ -554,6 +576,12 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             applyDefaultHeightOnce()
         }
         buildTypePanel()
+        suggestBar = v.findViewById(R.id.suggestBar)
+        sgViews[0] = v.findViewById(R.id.sg1); sgViews[1] = v.findViewById(R.id.sg2); sgViews[2] = v.findViewById(R.id.sg3)
+        sgDividers[0] = v.findViewById(R.id.sgD1); sgDividers[1] = v.findViewById(R.id.sgD2)
+        for (i in 0..2) sgViews[i]?.let { tv -> tv.setOnClickListener { pickSuggest(i) }; pressEffect(tv, true) }
+        applySuggestTheme()
+        updateSuggestVisibility()
         v.findViewById<View>(R.id.btnSearchDone).setOnClickListener { endSearch() }
         clipPanel?.release()
         clipPanel = ClipPanel(this, clipStore, object : ClipPanel.Callbacks {
@@ -684,7 +712,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             say(if (prefs.dimScreen) "Giảm sáng: ${prefs.dimPercent}%" else "Giảm sáng: TẮT"); afterToolUse("dim")
         }
         bindRepeat(m.getValue("del"), false) { handleDelete() }
-        bind(m.getValue("enter"), hint("enter")) { finishComposing(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+        bind(m.getValue("enter"), hint("enter")) { finishComposing(); learnTypedWord(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
         bind(m.getValue("autoEnter"), hint("autoEnter")) {
             prefs.sendEnter = !prefs.sendEnter; updateUi()
             say(if (prefs.sendEnter) "Tự Enter: BẬT" else "Tự Enter: TẮT"); afterToolUse("autoEnter")
@@ -1245,6 +1273,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         if (m != 0) stopCamera() else if (prefs.autoStart && !scanning) startCamera()
         if (m == 2) clipPanel?.onShown()
         updateUi()
+        updateSuggestVisibility()
+        if (m == 1) scheduleSuggest()
         updateHeightBar()
     }
 
@@ -1271,6 +1301,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         )
         if (root != null && mode != 1 && !transient) setMode(1)
         syncFromSettings()
+        scheduleSuggest()
         if (prefs.keySound) sounds()
         ingestClipboard(true) // lấy nội dung đã sao chép trong lúc bàn phím chưa chạy
         applyScreenFlags(true)
@@ -1289,6 +1320,13 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             rebuildScanButtons()
         }
         if (themeChanged) { buildTypePanel(); applyKbTheme(); applyScanTheme() }
+        if (suggestResetSeen < 0) suggestResetSeen = prefs.suggestReset
+        else if (prefs.suggestReset != suggestResetSeen) {
+            suggestResetSeen = prefs.suggestReset
+            suggestExec.execute { try { suggestStore.reset() } catch (_: Throwable) { } }   // bạn vừa bấm "Xóa dữ liệu đã học"
+        }
+        updateSuggestVisibility()
+        if (mode == 1) scheduleSuggest()
         refreshCredit()
     }
 
@@ -1305,6 +1343,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         windowVisible = false
         hiddenAt = SystemClock.elapsedRealtime()
         scanWasOn = scanning
+        handler.removeCallbacks(suggestRun)
+        suggestExec.execute { try { suggestStore.saveIfDirty() } catch (_: Throwable) { } }   // lưu những gì vừa học
         handler.removeCallbacks(repeatRunnable)   // đang giữ phím Xóa mà bàn phím ẩn đi thì dừng lặp
         telex.reset()
         if (::toolsBox.isInitialized) { flyoutOpen = false; toolsMode = 0; toolsBox.animate().cancel(); hideToolsPanel() }
@@ -1328,6 +1368,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         registry.currentState = Lifecycle.State.DESTROYED
         analyzer.close()
         executor.shutdown()
+        try { suggestExec.execute { suggestStore.saveIfDirty() }; suggestExec.shutdown() } catch (_: Throwable) { }
         tone?.release()
         soundHolder?.release()
         try { clipMgr?.removePrimaryClipChangedListener(clipListener) } catch (_: Throwable) { }
@@ -1488,6 +1529,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         fxKb?.style = styleKb
         KbLook.styleTypePanel(this, panelType, styleKb, fullWidthPx())
         applyKbText()
+        applySuggestTheme()
     }
 
     private fun applyKbText() {
@@ -1516,7 +1558,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         override fun onSymbol(v: View, s: String) { v.setOnClickListener { type(s) }; pressEffect(v, true) }
         override fun onEnter(v: View) {
             v.setOnClickListener {
-                if (searchActive) endSearch() else { finishComposing(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                if (searchActive) endSearch() else { finishComposing(); learnTypedWord(); sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
             }
             pressEffect(v, true)
         }
@@ -1547,13 +1589,16 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         telex.push(ch)
         ic.setComposingText(telex.text(), 1)
         lastComposeAt = SystemClock.elapsedRealtime()
+        scheduleSuggest()
     }
 
     /** Chèn văn bản thường (kết thúc từ Telex đang gõ dở trước). */
     private fun type(s: String) {
         if (searchActive) { searchText += s; updateSearchBar(); return }
         finishComposing()
+        if (isWordBreak(s)) learnTypedWord()   // gõ xong một từ: ghi nhận vào thói quen
         currentInputConnection?.commitText(s, 1)
+        scheduleSuggest()
     }
 
     /** Chốt từ đang gõ dở (giữ nguyên chữ đã hiện). */
@@ -1574,6 +1619,123 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
+        scheduleSuggest()
+    }
+
+    // =====================================================================
+    //  THANH GỢI Ý VĂN BẢN
+    // =====================================================================
+
+    /** Ô nhập nào cho phép gợi ý / học: chỉ ô văn bản thường. Mật khẩu, email, URL, số, điện thoại... thì không. */
+    private fun suggestFieldAllowed(info: EditorInfo?): Boolean {
+        if (info == null) return false
+        val t = info.inputType
+        if ((t and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+        return when (t and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_FILTER -> false
+            else -> true
+        }
+    }
+
+    private fun suggestActive() = ::suggestBar.isInitialized && prefs.suggestOn && mode == 1 && !searchActive
+
+    private fun updateSuggestVisibility() {
+        if (!::suggestBar.isInitialized) return
+        suggestBar.visibility = if (prefs.suggestOn && mode == 1 && !searchActive) View.VISIBLE else View.GONE
+        if (suggestBar.visibility != View.VISIBLE) showSuggest(emptyList(), null)
+    }
+
+    private fun applySuggestTheme() {
+        if (!::suggestBar.isInitialized) return
+        val k = styleKb.keyColor
+        suggestBar.setBackgroundColor(Color.argb(60, Color.red(k), Color.green(k), Color.blue(k)))
+        val dv = Color.argb(70, Color.red(styleKb.textColor), Color.green(styleKb.textColor), Color.blue(styleKb.textColor))
+        for (d in sgDividers) d?.setBackgroundColor(dv)
+        showSuggest(suggestSlots, suggestCtx)
+    }
+
+    /** Hiện 3 ô gợi ý: chữ gõ sai (nghiêng), sửa lỗi (đậm, màu nhấn), gợi ý / hoàn tất từ (thường). */
+    private fun showSuggest(slots: List<SuggestSlot>, c: SuggestCtx?) {
+        suggestSlots = slots
+        suggestCtx = c
+        if (!::suggestBar.isInitialized) return
+        val tf = ThemeRender.typeface(this, styleKb)
+        val dim = Color.argb(170, Color.red(styleKb.textColor), Color.green(styleKb.textColor), Color.blue(styleKb.textColor))
+        for (i in 0..2) {
+            val tv = sgViews[i] ?: continue
+            val s = slots.getOrNull(i)
+            if (s == null) { tv.text = ""; tv.isEnabled = false; continue }
+            tv.isEnabled = true
+            when (s.kind) {
+                0 -> { tv.text = "“${s.text}”"; tv.setTypeface(tf, Typeface.ITALIC); tv.setTextColor(dim) }
+                1 -> { tv.text = s.text; tv.setTypeface(tf, Typeface.BOLD); tv.setTextColor(styleKb.accentColor) }
+                else -> { tv.text = s.text; tv.setTypeface(tf, Typeface.NORMAL); tv.setTextColor(styleKb.textColor) }
+            }
+        }
+    }
+
+    private fun scheduleSuggest() {
+        if (!::suggestBar.isInitialized || !prefs.suggestOn) return
+        handler.removeCallbacks(suggestRun)
+        handler.postDelayed(suggestRun, 30L)
+    }
+
+    private fun refreshSuggest() {
+        if (!suggestActive()) return
+        val ic = currentInputConnection
+        if (ic == null || !suggestFieldOk) { showSuggest(emptyList(), null); return }
+        val c = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
+        val seq = ++suggestSeq
+        suggestExec.execute {
+            val slots = try { suggestStore.query(c) } catch (_: Throwable) { emptyList() }
+            handler.post { if (seq == suggestSeq && suggestActive()) showSuggest(slots, c) }
+        }
+    }
+
+    private fun isWordBreak(s: String): Boolean =
+        s.length == 1 && (s[0].isWhitespace() || s[0] in ".,;:!?…)]}\"”’»")
+
+    /** Ghi nhận từ vừa gõ xong (ngay trước con trỏ) vào thói quen của người dùng. */
+    private fun learnTypedWord() {
+        if (!prefs.suggestOn || !suggestFieldOk || !suggestLearnOk || mode != 1 || searchActive) return
+        val ic = currentInputConnection ?: return
+        val c = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
+        if (!c.valid) return
+        val w = c.prefix.lowercase()
+        if (!SuggestStore.okWord(w)) return
+        suggestExec.execute {
+            try { if (suggestStore.learn(c.prev, w)) suggestStore.saveIfDirty() } catch (_: Throwable) { }
+        }
+    }
+
+    /** Chạm một ô gợi ý: thay chữ đang gõ dở bằng từ được chọn (kèm dấu cách) và ghi nhận lựa chọn đó. */
+    private fun pickSuggest(i: Int) {
+        val slot = suggestSlots.getOrNull(i) ?: return
+        val shown = suggestCtx ?: return
+        val ic = currentInputConnection ?: return
+        finishComposing()
+        val now = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
+        if (!now.valid || now.prefix != shown.prefix) { scheduleSuggest(); return }   // chữ đã đổi từ lúc hiện gợi ý: bỏ qua, tính lại
+        ic.beginBatchEdit()
+        if (now.prefix.isNotEmpty() && slot.kind != 0) ic.deleteSurroundingText(now.prefix.length, 0)
+        val text = if (slot.kind == 0) "" else slot.text
+        val lead = if (now.prefix.isEmpty() && now.needSpace) " " else ""
+        ic.commitText("$lead$text ", 1)
+        ic.endBatchEdit()
+        if (suggestLearnOk) {
+            val chosen = (if (slot.kind == 0) now.prefix else slot.text).lowercase()
+            val typed = now.prefix.lowercase()
+            suggestExec.execute {
+                try {
+                    if (suggestStore.learn(now.prev, chosen)) suggestStore.saveIfDirty()
+                    if (slot.kind == 1 && typed.isNotEmpty()) suggestStore.learnFix(typed, chosen)
+                } catch (_: Throwable) { }
+            }
+        }
+        scheduleSuggest()
     }
 
     private fun toggleShift() {

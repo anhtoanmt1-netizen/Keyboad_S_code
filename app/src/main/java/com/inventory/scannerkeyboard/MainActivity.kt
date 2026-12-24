@@ -101,6 +101,34 @@ class MainActivity : Activity() {
         sw(R.id.swDim).isChecked = p.dimScreen
         setupSound(p)
         setupHaptic(p)
+        setupSuggest(p)
+    }
+
+    /** Mục "Gợi ý văn bản": công tắc bật / tắt, số từ đã học, nút xóa dữ liệu đã học. */
+    private fun setupSuggest(p: Prefs) {
+        val stat = findViewById<TextView>(R.id.tvSuggestStat)
+        fun refreshStat() {
+            Thread {
+                val n = SuggestStore.statWords(this)
+                runOnUiThread { stat.text = if (n < 0) "Chưa học gì: bắt đầu từ bộ từ phổ biến nhỏ." else "Đã lưu $n từ (gồm bộ từ khởi đầu và những gì bạn đã gõ)." }
+            }.start()
+        }
+        sw(R.id.swSuggest).isChecked = p.suggestOn
+        sw(R.id.swSuggest).setOnCheckedChangeListener { _, on -> p.suggestOn = on }
+        findViewById<View>(R.id.btnSuggestClear).setOnClickListener {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Xóa dữ liệu đã học?")
+                .setMessage("Bàn phím sẽ quên toàn bộ từ và thói quen gõ đã học, quay lại bộ từ phổ biến ban đầu. Không ảnh hưởng đến cài đặt khác.")
+                .setPositiveButton("Xóa") { _, _ ->
+                    SuggestStore.deleteData(this)
+                    p.suggestReset = p.suggestReset + 1   // báo cho bàn phím đang chạy bỏ dữ liệu đang giữ trong bộ nhớ
+                    refreshStat()
+                    Toast.makeText(this, "Đã xóa dữ liệu đã học.", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Hủy", null)
+                .show()
+        }
+        refreshStat()
     }
 
     /** Mục "Rung khi chạm / gõ phím": công tắc + cường độ. Lưu ngay, kéo xong thì rung thử. */

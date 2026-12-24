@@ -1,0 +1,523 @@
+# Bộ từ khởi đầu cho thanh gợi ý (nhỏ): mỗi dòng một âm tiết, xếp từ phổ biến nhất xuống ít phổ biến.
+# '> a b' = cặp từ hay đi liền (a rồi tới b); '^ a' = từ hay mở đầu câu.
+là
+và
+của
+có
+không
+được
+một
+những
+cho
+trong
+người
+này
+các
+để
+với
+khi
+đã
+từ
+cũng
+như
+nhưng
+thì
+ra
+đó
+rất
+nhiều
+còn
+lại
+vào
+sẽ
+nên
+mà
+bạn
+tôi
+anh
+chị
+em
+ông
+bà
+mình
+chúng
+họ
+ta
+nó
+ai
+gì
+đâu
+sao
+nào
+thế
+vậy
+đây
+kia
+ở
+tại
+về
+theo
+trên
+dưới
+ngoài
+giữa
+sau
+trước
+lúc
+giờ
+ngày
+tháng
+năm
+tuần
+hôm
+nay
+mai
+qua
+bây
+hiện
+luôn
+vẫn
+đang
+vừa
+mới
+cũ
+lớn
+nhỏ
+tốt
+xấu
+đẹp
+hay
+dở
+nhanh
+chậm
+dễ
+khó
+cần
+muốn
+phải
+biết
+nói
+làm
+đi
+đến
+lên
+xuống
+xem
+nghe
+đọc
+viết
+gửi
+nhận
+mua
+bán
+trả
+lấy
+đưa
+cầm
+mở
+đóng
+tìm
+hỏi
+lời
+giúp
+đợi
+chờ
+gặp
+ăn
+uống
+ngủ
+nghỉ
+học
+dạy
+chơi
+yêu
+thích
+ghét
+nhớ
+quên
+nghĩ
+hiểu
+thấy
+nhìn
+cười
+khóc
+chào
+cảm
+ơn
+xin
+lỗi
+vui
+buồn
+lòng
+vâng
+dạ
+ạ
+nhé
+nhỉ
+ừ
+thôi
+nhá
+hả
+chứ
+đấy
+nè
+ok
+thưa
+chúc
+mừng
+sức
+khỏe
+bình
+an
+hạnh
+phúc
+thành
+công
+may
+mắn
+cố
+gắng
+nhờ
+giùm
+hộ
+cám
+phiền
+đơn
+hàng
+giao
+kiện
+kho
+bưu
+cục
+phường
+xã
+huyện
+quận
+tỉnh
+phố
+đường
+số
+nhà
+mã
+vận
+quét
+phiếu
+tuyến
+xe
+tài
+xế
+khách
+địa
+chỉ
+điện
+thoại
+liên
+hệ
+thanh
+toán
+tiền
+giá
+phí
+hoàn
+hủy
+thất
+bại
+kiểm
+tra
+xác
+sáng
+chiều
+tối
+trưa
+đêm
+xong
+rồi
+chưa
+hết
+xuất
+file
+danh
+sách
+nhập
+dữ
+liệu
+cập
+nhật
+lưu
+tải
+việc
+ty
+nhân
+viên
+quản
+lý
+chủ
+sản
+phẩm
+dịch
+vụ
+thông
+tin
+nhắn
+cuộc
+gọi
+email
+mật
+khẩu
+khoản
+tên
+cơm
+nước
+cà
+phê
+trà
+bánh
+mì
+phở
+quán
+trường
+lớp
+bài
+thi
+điểm
+báo
+phim
+nhạc
+ảnh
+video
+con
+cái
+cha
+mẹ
+vợ
+chồng
+bố
+ba
+má
+gia
+đình
+bè
+đồng
+nghiệp
+sếp
+thầy
+cô
+hai
+bốn
+sáu
+bảy
+tám
+chín
+mười
+trăm
+nghìn
+triệu
+tỷ
+đầu
+cuối
+thứ
+lần
+chiếc
+cuốn
+quyển
+bức
+tấm
+ít
+hơn
+nhất
+quá
+lắm
+khá
+cùng
+chính
+riêng
+toàn
+mọi
+mỗi
+từng
+ngay
+liền
+sớm
+muộn
+nếu
+vì
+bởi
+tuy
+dù
+mặc
+dầu
+hoặc
+nữa
+thêm
+cả
+đều
+bị
+sắp
+định
+thử
+trời
+mưa
+nắng
+nóng
+lạnh
+gió
+máy
+ô
+tô
+xăng
+chuyến
+rõ
+đúng
+sai
+thật
+giả
+thể
+nọ
+ấy
+cạnh
+gần
+xa
+bao
+nhiêu
+mấy
+tiên
+tiếp
+> xin chào
+> cảm ơn
+> xin lỗi
+> vui lòng
+> không có
+> có thể
+> không thể
+> được không
+> như thế
+> thế nào
+> làm gì
+> làm sao
+> bao nhiêu
+> ở đâu
+> khi nào
+> tại sao
+> của tôi
+> của bạn
+> của anh
+> của em
+> của chị
+> tôi là
+> tôi không
+> tôi có
+> tôi muốn
+> tôi sẽ
+> tôi đã
+> tôi cần
+> bạn có
+> bạn là
+> bạn muốn
+> chúng tôi
+> chúng ta
+> rất vui
+> rất tốt
+> rất nhiều
+> một chút
+> một số
+> một người
+> những người
+> những gì
+> các bạn
+> các anh
+> ngày mai
+> hôm nay
+> hôm qua
+> bây giờ
+> buổi sáng
+> buổi chiều
+> buổi tối
+> chào buổi
+> chúc mừng
+> chúc bạn
+> cảm ơn bạn
+> cảm ơn anh
+> cảm ơn chị
+> giao hàng
+> đơn hàng
+> kiện hàng
+> mã vận
+> vận đơn
+> bưu cục
+> thành phố
+> số điện
+> điện thoại
+> địa chỉ
+> thanh toán
+> hoàn tiền
+> đã giao
+> chưa giao
+> đang giao
+> thành công
+> thất bại
+> kiểm tra
+> xác nhận
+> liên hệ
+> gửi cho
+> nhận được
+> đã nhận
+> đã gửi
+> đã xong
+> xong rồi
+> được rồi
+> vâng ạ
+> dạ vâng
+> dạ ạ
+> nhé bạn
+> không biết
+> không phải
+> không được
+> có phải
+> có nhiều
+> đi làm
+> đi học
+> đi chơi
+> đi ăn
+> về nhà
+> ăn cơm
+> làm việc
+> công ty
+> nhân viên
+> khách hàng
+> sản phẩm
+> thông tin
+> mật khẩu
+> tài khoản
+> cảm thấy
+> nhớ bạn
+> yêu em
+> anh yêu
+> em yêu
+^ tôi
+^ bạn
+^ anh
+^ chị
+^ em
+^ xin
+^ cảm
+^ chào
+^ dạ
+^ vâng
+^ hôm
+^ ngày
+^ bây
+^ làm
+^ có
+^ không
+^ đã
+^ mình
+^ nhờ
+^ vui
+^ chúc
+^ đơn
+^ kiện
+^ giao
+^ cho
+^ khi
+^ nếu
+^ vì

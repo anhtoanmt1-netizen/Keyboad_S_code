@@ -348,6 +348,26 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gợi ý văn bản" />
+                    <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Thanh gợi ý nằm giữa hàng nút trên và dãy phím (bảng Gõ phím): gợi ý từ tiếp theo, hoàn tất từ và sửa từ gõ sai, học theo thói quen gõ của chính bạn. Dữ liệu chỉ lưu trong máy, không dùng mạng, không học ở ô mật khẩu, email, URL, số." />
+                </LinearLayout>
+                <Switch android:id="@+id/swSuggest" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/tvSuggestStat" style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="" />
+            <TextView android:id="@+id/btnSuggestClear" style="@style/BtnSecondary" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="10dp" android:text="XÓA DỮ LIỆU ĐÃ HỌC" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
             <TextView
                 style="@style/SectionTitle"
                 android:layout_width="wrap_content"
