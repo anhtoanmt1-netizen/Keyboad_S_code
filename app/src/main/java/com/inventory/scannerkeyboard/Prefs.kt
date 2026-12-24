@@ -7,6 +7,8 @@ class Prefs(context: Context) {
     companion object {
         const val NAME = "scanner_prefs"
         const val DEFAULT_KEY_ROW_DP = 54
+        const val DEFAULT_SCAN_ACTION = "com.inventory.scannerkeyboard.SCAN"
+        const val DEFAULT_SCAN_EXTRA = "com.symbol.datawedge.data_string"   // khóa dữ liệu mặc định của DataWedge (Zebra)
     }
 
     private val sp = context.applicationContext
@@ -36,6 +38,21 @@ class Prefs(context: Context) {
     var enterDelayMs: Int get() = getI("enterDelay", 40); set(v) = putI("enterDelay", v)
 
     var sendEnter: Boolean get() = getB("sendEnter", true); set(v) = putB("sendEnter", v)
+
+    // ----- Cách gửi mã quét vào ứng dụng bên dưới -----
+    /** 0 = phím như súng scan (keyboard wedge), 1 = Intent / Broadcast (kiểu DataWedge), 2 = văn bản chèn một lần (chế độ cũ). */
+    var scanOutput: Int get() = getI("scanOutput", 0).coerceIn(0, 2); set(v) = putI("scanOutput", v)
+    /** Phím kết thúc mã khi bật "Tự động gửi Enter": 0 = Enter, 1 = Tab (tắt công tắc = không gửi phím nào). */
+    var scanEndKey: Int get() = getI("scanEndKey", 0).coerceIn(0, 1); set(v) = putI("scanEndKey", v)
+    var scanIntentAction: String
+        get() = (sp.getString("scanIntentAction", "") ?: "").ifBlank { DEFAULT_SCAN_ACTION }
+        set(v) { sp.edit().putString("scanIntentAction", v).apply() }
+    var scanIntentExtra: String
+        get() = (sp.getString("scanIntentExtra", "") ?: "").ifBlank { DEFAULT_SCAN_EXTRA }
+        set(v) { sp.edit().putString("scanIntentExtra", v).apply() }
+    var scanIntentPkg: String
+        get() = sp.getString("scanIntentPkg", "") ?: ""
+        set(v) { sp.edit().putString("scanIntentPkg", v).apply() }
     var beep: Boolean get() = getB("beep", true); set(v) = putB("beep", v)
     var vibrate: Boolean get() = getB("vibrate", true); set(v) = putB("vibrate", v)
     var autoStart: Boolean get() = getB("autoStart", true); set(v) = putB("autoStart", v)

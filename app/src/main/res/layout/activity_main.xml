@@ -110,8 +110,8 @@
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center_vertical" android:orientation="horizontal">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tự động gửi Enter" />
-                    <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sau mỗi mã quét được, tự gửi Enter vào ô nhập (mỗi mã đúng 1 lần Enter)." />
+                    <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tự động gửi phím kết thúc" />
+                    <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sau mỗi mã quét được, tự gửi một phím kết thúc (Enter hoặc Tab, chọn ở mục &quot;Cách gửi mã quét&quot;) giống súng scan. Tắt công tắc này = không gửi phím nào." />
                 </LinearLayout>
                 <Switch android:id="@+id/swEnter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" />
             </LinearLayout>
@@ -128,6 +128,43 @@
                 <Switch android:id="@+id/swAutoStart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" />
             </LinearLayout>
 
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Cách gửi mã quét" />
+            <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chọn cách ứng dụng bên dưới nhận mã từ camera, để nó hiểu đây là nhập trực tiếp từ súng scan chứ không phải gõ chữ." />
+
+            <RadioGroup android:id="@+id/rgScanOutput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical">
+                <RadioButton android:id="@+id/rbOutKeys" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text" android:buttonTint="@color/accent" android:textSize="14sp" android:paddingTop="6dp" android:paddingBottom="6dp" android:text="Phím như súng scan (keyboard wedge): từng ký tự rồi phím kết thúc" />
+                <RadioButton android:id="@+id/rbOutIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text" android:buttonTint="@color/accent" android:textSize="14sp" android:paddingTop="6dp" android:paddingBottom="6dp" android:text="Intent / Broadcast (kiểu DataWedge, Zebra)" />
+                <RadioButton android:id="@+id/rbOutText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text" android:buttonTint="@color/accent" android:textSize="14sp" android:paddingTop="6dp" android:paddingBottom="6dp" android:text="Văn bản chèn một lần (chế độ cũ)" />
+            </RadioGroup>
+
+            <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Phím kết thúc mã" />
+            <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chỉ gửi khi công tắc &quot;Tự động gửi phím kết thúc&quot; đang bật. Không áp dụng cho Intent / Broadcast." />
+            <RadioGroup android:id="@+id/rgScanEnd" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                <RadioButton android:id="@+id/rbEndEnter" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/text" android:buttonTint="@color/accent" android:textSize="14sp" android:text="Enter" />
+                <RadioButton android:id="@+id/rbEndTab" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/text" android:buttonTint="@color/accent" android:textSize="14sp" android:text="Tab" />
+            </RadioGroup>
+
+            <LinearLayout android:id="@+id/boxIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Action của Intent" />
+                <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ứng dụng nhận cần đăng ký đúng action này (BroadcastReceiver đăng ký lúc chạy)." />
+                <EditText android:id="@+id/etIntentAction" style="@style/SettingInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" android:imeOptions="actionDone" android:singleLine="true" />
+                <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Khóa dữ liệu (extra)" />
+                <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mã luôn được gửi kèm cả khóa mặc định của DataWedge (com.symbol.datawedge.data_string)." />
+                <EditText android:id="@+id/etIntentExtra" style="@style/SettingInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" android:imeOptions="actionDone" android:singleLine="true" />
+                <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="Gói ứng dụng nhận (tùy chọn)" />
+                <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Để trống = gửi cho mọi ứng dụng đang đăng ký action. Điền tên gói (ví dụ com.example.kho) để chỉ gửi cho ứng dụng đó." />
+                <EditText android:id="@+id/etIntentPkg" style="@style/SettingInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" android:imeOptions="actionDone" android:singleLine="true" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

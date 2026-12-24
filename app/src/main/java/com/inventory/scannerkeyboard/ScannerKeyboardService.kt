@@ -19,6 +19,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Size
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -1466,12 +1468,13 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         if (last != null && now - last < prefs.debounceMs) return
 
         val ic = currentInputConnection
-        if (ic == null) { say("Không có ô nhập nào đang được chọn."); return }
+        val viaIntent = prefs.scanOutput == 1   // Intent / Broadcast: không cần ô nhập đang chọn
+        if (ic == null && !viaIntent) { say("Không có ô nhập nào đang được chọn."); return }
 
         if (lastSeen.size > 200) lastSeen.entries.removeAll { now - it.value > 30_000 }
 
         val vibMs = if (prefs.vibrate) prefs.vibrateMs.coerceIn(0, 2000) else 0
-        val enterDelay = if (prefs.sendEnter) prefs.enterDelayMs.coerceIn(0, 1000) else 0
+        val enterDelay = if (prefs.sendEnter && !viaIntent) prefs.enterDelayMs.coerceIn(0, 1000) else 0
         // Chỉ quét tiếp sau khi: rung xong + Enter đã gửi + thêm thời gian "độ nhạy".
         busyUntil = now + maxOf(vibMs, enterDelay + 100) + prefs.scanDelayMs.coerceIn(0, 5000)
         // Trong lúc chờ, camera không nhận diện (đỡ tốn pin) nên mốc "đã thấy" tính từ lúc hết chờ.
@@ -1479,13 +1482,64 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         lastActivity = now
 
         finishComposing()
-        ic.commitText(code, 1)
-        if (prefs.sendEnter) {
-            handler.postDelayed({ sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }, enterDelay.toLong()) // đúng 1 Enter cho mỗi mã
-        }
+        deliverScan(code, ic, enterDelay)
         feedback(vibMs)
         overlay.flashSuccess()
         say("✔ $code")
+    }
+
+    // ----- Gửi mã quét vào ứng dụng bên dưới: như súng scan (phím hoặc Intent) hoặc văn bản -----
+
+    /** Cách gửi chọn trong Cài đặt (scanOutput): 0 = chuỗi phím như súng scan, 1 = Intent / Broadcast, 2 = chèn văn bản một lần. */
+    private fun deliverScan(code: String, ic: android.view.inputmethod.InputConnection?, enterDelay: Int) {
+        when (prefs.scanOutput) {
+            1 -> sendScanBroadcast(code)
+            2 -> { ic?.commitText(code, 1); scheduleScanEnd(enterDelay) }
+            else -> { if (ic != null) sendScanKeys(ic, code); scheduleScanEnd(enterDelay) }
+        }
+    }
+
+    /** Phím kết thúc mã (Enter hoặc Tab) khi bật "Tự động gửi Enter"; đúng 1 phím cho mỗi mã. */
+    private fun scheduleScanEnd(delayMs: Int) {
+        if (!prefs.sendEnter) return
+        val key = if (prefs.scanEndKey == 1) KeyEvent.KEYCODE_TAB else KeyEvent.KEYCODE_ENTER
+        handler.postDelayed({ sendDownUpKeyEvents(key) }, delayMs.toLong())
+    }
+
+    private val scanKcm: KeyCharacterMap by lazy { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
+
+    /**
+     * Phát mã thành chuỗi sự kiện phím (nhấn / nhả từng ký tự, kèm Shift khi cần) từ thiết bị bàn phím, giống súng scan
+     * kiểu "keyboard wedge": ứng dụng nhận keydown / keyup từng ký tự chứ không phải một đoạn văn bản được chèn vào.
+     * Ký tự không có phím tương ứng (ví dụ chữ có dấu) được chèn dạng chữ để mã không bao giờ bị mất ký tự.
+     */
+    private fun sendScanKeys(ic: android.view.inputmethod.InputConnection, code: String) {
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        for (ch in code) {
+            val evs = try { scanKcm.getEvents(charArrayOf(ch)) } catch (_: Throwable) { null }
+            if (evs == null || evs.isEmpty()) { ic.commitText(ch.toString(), 1); continue }
+            var downAt = SystemClock.uptimeMillis()
+            for (e in evs) {
+                val now = SystemClock.uptimeMillis()
+                if (e.action == KeyEvent.ACTION_DOWN) downAt = now
+                ic.sendKeyEvent(KeyEvent(downAt, now, e.action, e.keyCode, 0, e.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, e.scanCode, flags, InputDevice.SOURCE_KEYBOARD))
+            }
+        }
+    }
+
+    /** Gửi mã bằng Intent / Broadcast (kiểu DataWedge): ứng dụng nhận đăng ký đúng action để nhận mã, không cần ô nhập. */
+    private fun sendScanBroadcast(code: String) {
+        try {
+            val i = Intent(prefs.scanIntentAction)
+            val pkg = prefs.scanIntentPkg.trim()
+            if (pkg.isNotEmpty()) i.setPackage(pkg)
+            i.putExtra(prefs.scanIntentExtra, code)
+            i.putExtra(Prefs.DEFAULT_SCAN_EXTRA, code)                   // luôn kèm khóa mặc định của DataWedge
+            i.putExtra("com.symbol.datawedge.source", "scanner")
+            i.putExtra("com.symbol.datawedge.decode_data_string", code)
+            i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            sendBroadcast(i)
+        } catch (_: Throwable) { say("Không gửi được Intent quét.") }
     }
 
     private fun feedback(vibMs: Int) {

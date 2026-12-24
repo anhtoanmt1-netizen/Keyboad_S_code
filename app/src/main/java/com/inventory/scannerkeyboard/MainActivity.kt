@@ -25,6 +25,7 @@ import android.widget.SeekBar
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -102,6 +103,35 @@ class MainActivity : Activity() {
         setupSound(p)
         setupHaptic(p)
         setupSuggest(p)
+        setupScanOutput(p)
+    }
+
+    /** Mục "Cách gửi mã quét": phím như súng scan / Intent / văn bản, phím kết thúc Enter hoặc Tab, thông số Intent. */
+    private fun setupScanOutput(p: Prefs) {
+        val rg = findViewById<RadioGroup>(R.id.rgScanOutput)
+        val box = findViewById<View>(R.id.boxIntent)
+        fun showBox() { box.visibility = if (p.scanOutput == 1) View.VISIBLE else View.GONE }
+        rg.check(when (p.scanOutput) { 1 -> R.id.rbOutIntent; 2 -> R.id.rbOutText; else -> R.id.rbOutKeys })
+        showBox()
+        rg.setOnCheckedChangeListener { _, id ->
+            p.scanOutput = when (id) { R.id.rbOutIntent -> 1; R.id.rbOutText -> 2; else -> 0 }
+            showBox()
+        }
+        val rgEnd = findViewById<RadioGroup>(R.id.rgScanEnd)
+        rgEnd.check(if (p.scanEndKey == 1) R.id.rbEndTab else R.id.rbEndEnter)
+        rgEnd.setOnCheckedChangeListener { _, id -> p.scanEndKey = if (id == R.id.rbEndTab) 1 else 0 }
+        fun bindText(id: Int, get: () -> String, set: (String) -> Unit) {
+            val e = et(id)
+            e.setText(get())
+            e.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { set(s?.toString()?.trim() ?: "") }
+            })
+        }
+        bindText(R.id.etIntentAction, { p.scanIntentAction }, { p.scanIntentAction = it })
+        bindText(R.id.etIntentExtra, { p.scanIntentExtra }, { p.scanIntentExtra = it })
+        bindText(R.id.etIntentPkg, { p.scanIntentPkg }, { p.scanIntentPkg = it })
     }
 
     /** Mục "Gợi ý văn bản": công tắc bật / tắt, số từ đã học, nút xóa dữ liệu đã học. */
