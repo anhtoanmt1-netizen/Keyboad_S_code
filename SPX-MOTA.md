@@ -8,7 +8,7 @@ Dùng để nhập nhanh **mã vận đơn SPX** và tự điền nơi giao hàn
 Nhập mã (gõ, quét camera, hoặc máy bắn mã), chọn Tỉnh và Ward thì Hub và Sort code tự điền. Báo lỗi và kêu bíp khi mã trùng.
 
 ## Chức năng
-- **Quét camera** trong trang (nút camera trên từng hàng): đèn pin, zoom, chạm để lấy nét. Có thể quét liên tục. Không còn nút Quét mã nổi.
+- **Quét camera** trong trang (nút camera trên từng hàng): dùng đúng bộ quét của bàn phím (CameraX + ML Kit, cùng lựa chọn loại mã và cài đặt chống trùng / rung) nên đọc được cả QR lẫn mã vạch; đèn pin, zoom, chạm để lấy nét. Có thể quét liên tục. Không còn nút Quét mã nổi.
 - **Ward chung**: đặt một Ward cho cả đợt quét; mỗi mã quét xong tự điền và tự sang hàng mới. Tự nhảy hàng khi nhập đủ (bật / tắt trong Cài đặt).
 - **Gợi ý Ward** gõ không dấu; tra ngược theo Hub.
 - **Xong & xuất Excel**: chia sẻ (bảng chia sẻ Android) hoặc lưu vào Tải xuống; sao chép tất cả mã; lịch sử các file đã xuất.

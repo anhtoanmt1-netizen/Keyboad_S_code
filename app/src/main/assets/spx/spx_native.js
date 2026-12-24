@@ -47,8 +47,47 @@
     return true;
   }
 
+  /* ---- Quét bằng camera gốc của app (CameraX + ML Kit, giống phần Quét của bàn phím) ---- */
+  const nativeScan = hasNative && typeof N.hasNativeScan === 'function' && !!N.hasNativeScan();
+  const cap = { torch: false, maxZoom: 1 };
+  let scanning = false;
+  const rdwRect = () => { const r = document.getElementById('rdw').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+  const syncRect = () => { if (!scanning) return; const [x, y, w, h] = rdwRect(); try { N.moveScan(x, y, w, h); } catch (e) { } };
+  window.addEventListener('resize', () => setTimeout(syncRect, 60));
+
   const API = {
     hasNative: hasNative,
+    nativeScan: nativeScan,
+    startScan: function () {                   // đặt khung camera gốc đúng chỗ khung quét của trang
+      scanning = true; cap.torch = false; cap.maxZoom = 1;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!scanning) return;
+        const [x, y, w, h] = rdwRect();
+        try { N.startScan(x, y, w, h); } catch (e) { }
+      }));
+      setTimeout(syncRect, 350); setTimeout(syncRect, 900);
+    },
+    stopScan: function () { if (!scanning) return; scanning = false; try { N.stopScan(); } catch (e) { } },
+    setCaps: function (torch, maxZoom) {       // camera gốc báo máy có đèn / zoom
+      cap.torch = !!torch; cap.maxZoom = +maxZoom || 1;
+      if (typeof window.__spxCaps === 'function') window.__spxCaps();
+    },
+    scanFailed: function () { scanning = false; const b = document.getElementById('scClose'); if (b) b.click(); },
+    onNativeScan: function (text) { if (typeof window.__spxOnScan === 'function') window.__spxOnScan(String(text)); },
+    fakeTrack: function () {
+      return { getCapabilities: function () {
+        const c = { focusMode: ['continuous', 'single-shot'] };
+        if (cap.torch) c.torch = true;
+        if (cap.maxZoom > 1.05) c.zoom = { min: 1, max: cap.maxZoom };
+        return c;
+      } };
+    },
+    applyCam: function (c) {                   // ánh xạ ràng buộc kiểu trình duyệt sang camera gốc
+      const a = ((c && c.advanced) || [])[0] || {};
+      try { if ('torch' in a) N.setTorch(!!a.torch); if ('zoom' in a) N.setZoom(+a.zoom); } catch (e) { }
+      return Promise.resolve(true);
+    },
+    focusAt: function (cx, cy) { try { N.focusAt(cx, cy); } catch (e) { } },
     setTheme: function (t) { theme = (typeof t === 'string') ? JSON.parse(t) : t; applyTheme(); },
     syncOn: syncOn,
     back: function () { return closeTopOverlay(); },

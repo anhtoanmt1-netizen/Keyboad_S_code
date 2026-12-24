@@ -226,6 +226,7 @@ input:disabled{cursor:not-allowed}
 .modal h3 svg{color:var(--brand);width:19px;height:19px}
 .modal p{color:var(--muted);font-size:12.5px;margin:7px 0;word-break:break-all;font-weight:500;line-height:1.5}
 .modal .btn{width:100%;margin-top:8px}
+.rdw.nat{height:min(260px,calc(var(--vh,1vh)*36))}
 .rdw{position:relative;border-radius:16px;overflow:hidden;background:#000;display:flex;flex-direction:column;justify-content:center;max-height:min(300px,calc(var(--vh,1vh)*38))}
 #reader{width:100%;flex:none}
 .vf{position:absolute;left:50%;top:50%;width:88%;height:62%;transform:translate(-50%,-50%);pointer-events:none}
@@ -1379,8 +1380,8 @@ async function bestBackCamera(){            // chọn camera sau chính (tránh 
     return best ? best.deviceId : null;
   }catch(e){ return null; }
 }
-const vidTrack = () => { const v = document.querySelector('#reader video'); const st = v && v.srcObject; return (st && st.getVideoTracks && st.getVideoTracks()[0]) || null; };
-async function applyCam(c){ const t = vidTrack(); if(!t) return false; try{ await t.applyConstraints(c); return true; }catch(e){ return false; } }
+const vidTrack = () => { if(window.SPXN && SPXN.nativeScan) return SPXN.fakeTrack(); const v = document.querySelector('#reader video'); const st = v && v.srcObject; return (st && st.getVideoTracks && st.getVideoTracks()[0]) || null; };
+async function applyCam(c){ if(window.SPXN && SPXN.nativeScan) return SPXN.applyCam(c); const t = vidTrack(); if(!t) return false; try{ await t.applyConstraints(c); return true; }catch(e){ return false; } }
 let camTorch = false, zoomSteps = [1], zoomIdx = 0;
 async function setupCamTools(){             // bật lấy nét liên tục, đèn pin, zoom nếu máy hỗ trợ
   const t = vidTrack(), tools = $('#scTools');
@@ -1406,6 +1407,7 @@ $('#tZoom').onclick = async () => {
 };
 $('#rdw').addEventListener('click', async e => {   // chạm để lấy nét lại
   const t = vidTrack(); if(!t) return;
+  if(window.SPXN && SPXN.nativeScan) SPXN.focusAt(e.clientX, e.clientY);          // lấy nét bằng camera gốc của máy
   const box = $('#rdw'), r = box.getBoundingClientRect(), ring = document.createElement('i');
   ring.className = 'fring'; const lp = local(e, box); ring.style.left = lp.x + 'px'; ring.style.top = lp.y + 'px';
   box.appendChild(ring); setTimeout(() => ring.remove(), 650);
@@ -1449,8 +1451,13 @@ async function openScanner(id){
   $('#scClose').textContent = scCont ? 'Xong quét' : 'Đóng camera';
   $('#scanOv').classList.add('show');
   try{
-    if(typeof Html5Qrcode === 'undefined') throw new Error('Chưa tải được thư viện quét (cần mạng lần đầu)');
-    await startCamera();
+    if(window.SPXN && SPXN.nativeScan){                       // bản trong app: quét bằng camera + ML Kit của máy (đọc được cả QR lẫn mã vạch), giống bàn phím
+      $('#rdw').classList.add('nat'); SPXN.startScan();
+    }else{
+      $('#rdw').classList.remove('nat');
+      if(typeof Html5Qrcode === 'undefined') throw new Error('Chưa tải được thư viện quét (cần mạng lần đầu)');
+      await startCamera();
+    }
   }catch(e){
     toast('Không mở được camera: ' + (e && e.message ? e.message : 'hãy cấp quyền camera'), 'err');
     await closeScanner();
@@ -1458,6 +1465,7 @@ async function openScanner(id){
   scBusy = false;
 }
 async function closeScanner(){
+  if(window.SPXN && SPXN.nativeScan) SPXN.stopScan();
   const s = scanner; scanner = null;
   try{ if(s){ if(s.isScanning) await s.stop(); s.clear(); } }catch(e){}
   camTorch = false; $('#scTools').hidden = true;
@@ -1498,6 +1506,8 @@ async function onScan(text){
   toast('Đã quét: ' + code, 'ok');
   if(el){ goTo(el); setTimeout(() => el.querySelector('.wd').focus({preventScroll:true}), 350); }
 }
+window.__spxCaps = () => setupCamTools();      // camera gốc báo máy có đèn / zoom -> hiện nút tương ứng
+window.__spxOnScan = onScan;                    // cầu nối: camera gốc của app gửi mã vào đây
 $('#scClose').onclick = async () => {
   const wasCont = scCont, n = scCount, lastId = scTarget;
   scDone = true; await closeScanner();

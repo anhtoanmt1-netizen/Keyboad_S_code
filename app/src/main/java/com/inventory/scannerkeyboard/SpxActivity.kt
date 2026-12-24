@@ -1,6 +1,7 @@
 package com.inventory.scannerkeyboard
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -15,6 +16,28 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.graphics.Outline
+import android.util.Size
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.os.SystemClock
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -40,8 +63,10 @@ import java.io.File
  *  - "Xong & xuất Excel" mở bảng chọn vị trí lưu file của Android (ACTION_CREATE_DOCUMENT); chia sẻ dùng bảng chia sẻ Android.
  *  - Chọn file DATA (Excel / CSV) bằng bộ chọn file của Android.
  *  - Màu sắc giữ nguyên như trang gốc; chỉ font chữ đồng bộ theo giao diện bảng "Bàn phím" (tắt được trong Cài đặt của trang).
+ *  - Quét mã: dùng đúng bộ quét của bàn phím (CameraX + ML Kit, cùng lựa chọn loại mã trong Cài đặt) nên đọc được cả QR lẫn mã vạch;
+ *    khung hình camera gốc đặt chồng lên vùng quét của trang, mã đọc được gửi vào trang để xử lý như trước (quét liên tục, Ward chung...).
  */
-class SpxActivity : Activity() {
+class SpxActivity : Activity(), LifecycleOwner {
 
     companion object {
         const val HOST = "appassets.androidplatform.net"
@@ -50,10 +75,29 @@ class SpxActivity : Activity() {
         private const val REQ_OPEN = 4417
         private const val REQ_SAVE = 4418
         private const val REQ_CAM = 4419
+        private const val REQ_SCAN = 4420
     }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
+    private lateinit var rootBox: FrameLayout
+
+    // ----- Quét bằng camera gốc (giống phần Quét của bàn phím) -----
+    private val registry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = registry
+    private val prefs by lazy { Prefs(this) }
+    private var scanBox: FrameLayout? = null
+    private var previewView: PreviewView? = null
+    private var overlay: ScanOverlayView? = null
+    private var provider: ProcessCameraProvider? = null
+    private var camera: Camera? = null
+    private var scanOn = false
+    private var scanBinding = false
+    private var busyUntil = 0L
+    private val lastSeen = HashMap<String, Long>()
+    private var pendingRect: FloatArray? = null
+    private val analyzerExec: ExecutorService = Executors.newSingleThreadExecutor()
+    private val analyzer = BarcodeAnalyzer({ !scanOn || SystemClock.elapsedRealtime() < busyUntil }, { code -> onNativeCode(code) }, { prefs.scanFormats })
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camReq: PermissionRequest? = null
     private var saveBytes: ByteArray? = null
@@ -62,12 +106,15 @@ class SpxActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registry.currentState = Lifecycle.State.CREATED
         window.statusBarColor = 0xFFEE4E2C.toInt()   // màu cam SPX, khớp đầu trang
 
         web = WebView(this)
         web.setBackgroundColor(Color.WHITE)
         web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
-        setContentView(web)
+        rootBox = FrameLayout(this)
+        rootBox.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(rootBox)
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -164,7 +211,8 @@ class SpxActivity : Activity() {
     }
 
     override fun onPause() {
-        web.evaluateJavascript("window.SPXN&&SPXN.leave()", null)   // nhả camera của trang
+        stopNativeScan()                                            // nhả camera gốc
+        web.evaluateJavascript("window.SPXN&&SPXN.leave()", null)   // và đóng khung quét của trang
         web.onPause()
         super.onPause()
     }
@@ -180,10 +228,142 @@ class SpxActivity : Activity() {
     override fun onDestroy() {
         fileCb?.onReceiveValue(null); fileCb = null
         camReq?.deny(); camReq = null
+        stopNativeScan()
+        analyzerExec.shutdown()
+        try { analyzer.close() } catch (_: Throwable) { }
+        registry.currentState = Lifecycle.State.DESTROYED
         (web.parent as? android.view.ViewGroup)?.removeView(web)
         web.stopLoading()
         web.destroy()
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ quét bằng camera gốc
+
+    private fun ensureScanViews(): FrameLayout {
+        scanBox?.let { return it }
+        val d = resources.displayMetrics.density
+        val box = FrameLayout(this)
+        box.setBackgroundColor(Color.BLACK)
+        box.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 14f * d) }
+        }
+        box.clipToOutline = true
+        // COMPATIBLE (TextureView) để khung camera xếp chồng đúng thứ tự lên trên WebView
+        val pv = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; scaleType = PreviewView.ScaleType.FILL_CENTER; isClickable = false; isFocusable = false }
+        val ov = ScanOverlayView(this).apply { isClickable = false; isFocusable = false }
+        box.addView(pv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        box.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        box.isClickable = false
+        box.isFocusable = false
+        box.visibility = View.GONE
+        rootBox.addView(box, FrameLayout.LayoutParams(1, 1))
+        scanBox = box; previewView = pv; overlay = ov
+        return box
+    }
+
+    private fun placeScanBox(x: Float, y: Float, w: Float, h: Float) {
+        val box = scanBox ?: return
+        val d = resources.displayMetrics.density
+        val lp = box.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        lp.leftMargin = (x * d).toInt(); lp.topMargin = (y * d).toInt()
+        lp.width = (w * d).toInt().coerceAtLeast(1); lp.height = (h * d).toInt().coerceAtLeast(1)
+        box.layoutParams = lp
+    }
+
+    private fun beginNativeScan(x: Float, y: Float, w: Float, h: Float) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingRect = floatArrayOf(x, y, w, h)
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_SCAN)
+            return
+        }
+        val box = ensureScanViews()
+        placeScanBox(x, y, w, h)
+        box.visibility = View.VISIBLE
+        scanOn = true
+        busyUntil = 0L
+        lastSeen.clear()
+        bindScanCamera()
+    }
+
+    private fun bindScanCamera() {
+        val pv = previewView ?: return
+        if (scanBinding) return
+        scanBinding = true
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                if (!scanOn) return@addListener
+                val p = future.get()
+                provider = p
+                p.unbindAll()
+                // Cùng cấu hình với bàn phím: Preview và phân tích chung độ phân giải 1280x720
+                val selector = ResolutionSelector.Builder().setResolutionStrategy(
+                    ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                ).build()
+                val preview = Preview.Builder().setResolutionSelector(selector).build()
+                preview.setSurfaceProvider(pv.surfaceProvider)
+                val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(selector)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(analyzerExec, analyzer)
+                registry.currentState = Lifecycle.State.RESUMED
+                val cam = p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                camera = cam
+                overlay?.active = true
+                val torch = cam.cameraInfo.hasFlashUnit()
+                val maxZoom = cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f
+                web.evaluateJavascript("window.SPXN&&SPXN.setCaps($torch,$maxZoom)", null)
+            } catch (e: Exception) {
+                toast("Không mở được camera: ${e.message ?: "lỗi không xác định"}")
+                stopNativeScan()
+                web.evaluateJavascript("window.SPXN&&SPXN.scanFailed()", null)
+            } finally {
+                scanBinding = false
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun stopNativeScan() {
+        scanOn = false
+        pendingRect = null
+        try { camera?.cameraControl?.enableTorch(false) } catch (_: Throwable) { }
+        try { provider?.unbindAll() } catch (_: Throwable) { }
+        camera = null
+        overlay?.active = false
+        scanBox?.visibility = View.GONE
+        if (registry.currentState != Lifecycle.State.DESTROYED) registry.currentState = Lifecycle.State.CREATED
+    }
+
+    private fun focusNativeAt(cx: Float, cy: Float) {
+        val cam = camera ?: return
+        val pv = previewView ?: return
+        val box = scanBox ?: return
+        try {
+            val d = resources.displayMetrics.density
+            val lp = box.layoutParams as FrameLayout.LayoutParams
+            val lx = (cx * d - lp.leftMargin).coerceIn(0f, pv.width.toFloat())
+            val ly = (cy * d - lp.topMargin).coerceIn(0f, pv.height.toFloat())
+            val point = pv.meteringPointFactory.createPoint(lx, ly)
+            cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+        } catch (_: Throwable) { }
+    }
+
+    /** Nhận được mã từ ML Kit (luồng chính): rung theo cài đặt của bàn phím, báo cho trang xử lý như trước. */
+    private fun onNativeCode(code: String) {
+        if (!scanOn) return
+        val now = SystemClock.elapsedRealtime()
+        val last = lastSeen[code]
+        if (last != null) lastSeen[code] = now
+        if (last != null && now - last < prefs.debounceMs) return      // cùng một mã vẫn còn trong khung: chống trùng giống bàn phím
+        if (lastSeen.size > 200) lastSeen.entries.removeAll { now - it.value > 10_000 }
+        lastSeen[code] = now
+        busyUntil = now + 250                                          // nhịp nghỉ ngắn giữa hai mã khác nhau
+        overlay?.flashSuccess()
+        if (prefs.vibrate) Haptics.pulse(this, prefs.vibrateMs.coerceIn(0, 2000).toLong())
+        web.evaluateJavascript("window.SPXN&&SPXN.onNativeScan(${JSONObject.quote(code)})", null)
     }
 
     // ------------------------------------------------------------------------------------------------------------ thu về bàn phím
@@ -245,6 +425,17 @@ class SpxActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_SCAN) {
+            val rect = pendingRect
+            pendingRect = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && rect != null) {
+                beginNativeScan(rect[0], rect[1], rect[2], rect[3])
+            } else {
+                toast("Chưa có quyền Camera, không quét được bằng camera.")
+                web.evaluateJavascript("window.SPXN&&SPXN.scanFailed()", null)
+            }
+            return
+        }
         if (requestCode != REQ_CAM) return
         val r = camReq
         camReq = null
@@ -259,6 +450,28 @@ class SpxActivity : Activity() {
     // ------------------------------------------------------------------------------------------------------------ cầu nối JS (luồng nền của WebView)
 
     private inner class Bridge {
+        @JavascriptInterface fun hasNativeScan(): Boolean = true
+
+        /** Đặt khung camera gốc chồng lên vùng quét của trang (toạ độ theo px CSS của trang) và bắt đầu quét. */
+        @JavascriptInterface
+        fun startScan(x: Float, y: Float, w: Float, h: Float) { main.post { beginNativeScan(x, y, w, h) } }
+
+        @JavascriptInterface
+        fun moveScan(x: Float, y: Float, w: Float, h: Float) { main.post { placeScanBox(x, y, w, h) } }
+
+        @JavascriptInterface
+        fun stopScan() { main.post { stopNativeScan() } }
+
+        @JavascriptInterface
+        fun setTorch(on: Boolean) { main.post { try { camera?.cameraControl?.enableTorch(on) } catch (_: Throwable) { } } }
+
+        @JavascriptInterface
+        fun setZoom(z: Float) { main.post { try { camera?.cameraControl?.setZoomRatio(z) } catch (_: Throwable) { } } }
+
+        /** Chạm vào khung quét để lấy nét lại (toạ độ theo px CSS của trang). */
+        @JavascriptInterface
+        fun focusAt(cx: Float, cy: Float) { main.post { focusNativeAt(cx, cy) } }
+
         /** Nút "Thu về bàn phím" trên đầu trang. */
         @JavascriptInterface
         fun closeToKeyboard() {

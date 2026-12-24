@@ -232,3 +232,15 @@ Giao diện thanh gợi ý theo giao diện bảng Bàn phím (màu phím, màu 
 Cài đặt `scanOutput`, `scanEndKey` được Xuất / Nhập cùng cài đặt (chuỗi Intent thì không).
 **Kỹ thuật**: sửa `ScannerKeyboardService.onCode` (chỉ phần gửi mã, mới có `deliverScan`, `sendScanKeys`, `sendScanBroadcast`, `scheduleScanEnd`); chống trùng, rung, độ nhạy, `BarcodeAnalyzer` giữ nguyên. Thêm cài đặt trong `Prefs.kt`, `Transfer.kt`, `activity_main.xml`, `MainActivity.kt`. Phiên bản 2.15.0 (versionCode 25).
 **Giới hạn đã biết**: ứng dụng bên dưới thấy sự kiện phím đến từ bàn phím ảo của hệ thống (không phải thiết bị scanner thật có mã nhà sản xuất riêng); ứng dụng chỉ nhận máy quét theo mã thiết bị cụ thể thì dùng cách 2 (Intent). Cần thử trên máy thật với đúng ứng dụng bạn quét vào (cả cách 1 và cách 2).
+
+
+## Bản 2.16.0: Scan trong màn hình SPX dùng chung bộ quét của bàn phím (đọc được mã vạch)
+**Lỗi**: màn hình SPX quét bằng Html5Qrcode (giải mã bằng ZXing JavaScript trong WebView) nên gần như chỉ đọc được mã QR, mã vạch 1 chiều (Code 128...) hầu như không đọc được.
+**Sửa**: khi quét trong màn hình SPX, camera và bộ giải mã dùng đúng bộ quét của bàn phím (**CameraX + ML Kit**, `BarcodeAnalyzer` nguyên bản):
+1. Khung camera gốc đặt chồng lên đúng vùng quét của trang (kèm khung và tia quét như phần Quét của bàn phím); mã đọc được gửi vào trang để xử lý như trước: điền vào hàng, báo trùng, quét liên tục với Ward chung, đếm số mã, tự đóng khung khi quét đơn.
+2. **Dùng chung cài đặt Scan của bàn phím**: danh sách loại mã được quét (mặc định QR, Code 128, Aztec; bật thêm EAN, Code 39... trong Cài đặt, mục chọn loại mã), chống trùng theo thời gian, độ dài rung, cấu hình camera (1280x720, lấy nét liên tục).
+3. Nút Đèn, Zoom và chạm lấy nét của khung quét trong trang vẫn dùng được, nay điều khiển camera gốc (nút chỉ hiện khi máy có đèn / zoom).
+4. Camera gốc được nhả khi đóng khung quét, rời màn hình, hoặc thu về bàn phím; xin quyền Camera ngay khi cần nếu chưa có. Nếu không mở được camera gốc, khung quét tự đóng và báo lỗi.
+5. Chỉ áp dụng trong ứng dụng; mở trang bằng trình duyệt thường vẫn dùng Html5Qrcode như cũ.
+**Kỹ thuật**: sửa `SpxActivity.kt` (thêm `LifecycleOwner`, `ensureScanViews`, `beginNativeScan`, `bindScanCamera`, `onNativeCode`, cầu nối `startScan/moveScan/stopScan/setTorch/setZoom/focusAt`), `assets/spx/spx_native.js`, `index.html` (nhánh quét gốc trong `openScanner`, `closeScanner`, `vidTrack`, `applyCam`, mở `__spxOnScan`). `BarcodeAnalyzer`, `ScanOverlayView` và phần Quét của bàn phím không đổi. Phiên bản 2.16.0 (versionCode 26).
+**Cần thử trên máy thật**: khung camera gốc nằm đúng và đứng yên trên vùng quét của trang (khung đặt theo vị trí đo từ trang, có đo lại 0,35 s và 0,9 s sau khi mở), quét mã vạch Code 128 và QR, đèn / zoom / lấy nét, quét liên tục, và việc quay lại quét lần hai.
