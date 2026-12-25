@@ -71,6 +71,7 @@ class Prefs(context: Context) {
     var lockKbHeight: Boolean get() = getB("lockKbH", false); set(v) = putB("lockKbH", v)
     var lockClipHeight: Boolean get() = getB("lockClipH", false); set(v) = putB("lockClipH", v)
     var suggestOn: Boolean get() = getB("suggestOn", true); set(v) = putB("suggestOn", v)           // thanh gợi ý văn bản
+    var clipChip: Boolean get() = getB("clipChip", true); set(v) = putB("clipChip", v)               // hiện nội dung vừa sao chép trên thanh gợi ý
     var suggestReset: Int get() = getI("suggestReset", 0); set(v) = putI("suggestReset", v)         // tăng lên mỗi lần xóa dữ liệu đã học
 
     /** Thu gọn / mở rộng hai mục trong Cài đặt: "Loại mã được quét" và "Âm thanh gõ phím". */

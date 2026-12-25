@@ -270,7 +270,16 @@ data class ScanLayout(
     fun withButton(key: String, c: BtnCfg): ScanLayout = copy(buttons = buttons + (key to c))
 
     /** Bộ thông số của một khu vực. */
-    fun styleOf(area: Int): AreaStyle = when (area) { AREA_TOP -> topStyle; AREA_BOTTOM -> bottomStyle; else -> toolsStyle }
+    fun styleOf(area: Int): AreaStyle = when (area) { AREA_TOP -> topStyle; AREA_BOTTOM -> bottomStyle; else -> toolsEffective() }
+
+    /**
+     * Nhóm Công cụ dùng đúng cỡ nút, khoảng cách, bo góc, số nút mỗi hàng và dock của HÀNG TRÊN để hai thanh đồng bộ,
+     * đối xứng như nhau. Chỉ vị trí (cách mép trên bàn phím...) vẫn theo thông số riêng của nhóm.
+     */
+    fun toolsEffective(): AreaStyle = topStyle.copy(
+        align = toolsStyle.align, offsetXDp = toolsStyle.offsetXDp,
+        padTopDp = toolsStyle.padTopDp, padBottomDp = toolsStyle.padBottomDp
+    )
 
     fun withStyle(area: Int, st: AreaStyle): ScanLayout = when (area) {
         AREA_TOP -> copy(topStyle = st)
@@ -342,17 +351,20 @@ object ScanButtons {
      * trên màn hình nhỏ). Nút tự thu hẹp chiều ngang cho vừa, chiều cao giữ nguyên.
      */
     private fun maxWidthPx(ctx: Context, lay: ScanLayout, key: String): Int {
-        val area = lay.areaOf(key)
+        // Nhóm Công cụ lấy đúng bề rộng nút của hàng trên (đồng bộ kích thước)
+        val area = if (lay.areaOf(key) == ScanLayout.AREA_TOOLS) ScanLayout.AREA_TOP else lay.areaOf(key)
         val st = lay.styleOf(area)
         val d = ctx.resources.displayMetrics.density
         val screen = ctx.resources.displayMetrics.widthPixels
-        // Nhóm Công cụ là bảng nổi nên trừ lề màn hình và đệm của bảng
-        val avail = if (area == ScanLayout.AREA_TOOLS) screen - (28 * d).toInt() else screen - (8 * d).toInt()
-        val grid = area != ScanLayout.AREA_TOOLS && st.grid
+        val grid = st.grid
         // Lưới chia đủ số cột; còn lại chỉ tính theo số nút thực có trên hàng
         val cols = if (grid) st.perRow else minOf(st.perRow, maxOf(1, lay.listFor(area).size))
         val gap = if (grid) 0 else (st.gapDp * d).toInt()
-        return (avail / cols - (2 * d).toInt() - gap).coerceAtLeast((24 * d).toInt())
+        if (area == ScanLayout.AREA_TOP) {
+            // Hàng trên: hai nút ngoài cùng sát hai mép màn hình, các nút chia đều tối đa chiều ngang
+            return ((screen - (cols - 1) * gap) / cols).coerceAtLeast((24 * d).toInt())
+        }
+        return ((screen - (8 * d).toInt()) / cols - (2 * d).toInt() - gap).coerceAtLeast((24 * d).toInt())
     }
 
     /** Kích thước thật của nút (px) sau khi nhân thu phóng của khu vực và thu phóng riêng của nút. */
@@ -416,11 +428,14 @@ object ScanButtons {
         val n = st.perRow.coerceIn(1, ScanLayout.MAX_PER_ROW)
         val gap = (st.gapDp * d / 2).toInt()
         val vpad = (st.rowGapDp * d / 2f).toInt()
+        val edge = area == ScanLayout.AREA_TOP || tools      // hàng trên và nhóm Công cụ: sát mép, không đệm hai bên
+        val side = if (edge) 0 else (4 * d).toInt()
+        if (tools) root.gravity = Gravity.CENTER_HORIZONTAL   // các hàng Công cụ luôn đối xứng qua giữa
         for (chunk in usable.chunked(n)) {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding((4 * d).toInt(), vpad, (4 * d).toInt(), vpad)
+                setPadding(side, vpad, side, vpad)
             }
             val rowH = chunk.maxOf { buttons[it]!!.layoutParams.height }
             if (grid) {
@@ -452,7 +467,8 @@ object ScanButtons {
                         row.addView(b, lp)
                         if (i < chunk.size - 1) spacer(1f)
                     } else {
-                        lp.setMargins(gap, 0, gap, 0)
+                        // Hàng trên: nút đầu và nút cuối không chừa lề ngoài để sát mép
+                        lp.setMargins(if (edge && i == 0) 0 else gap, 0, if (edge && i == chunk.size - 1) 0 else gap, 0)
                         row.addView(b, lp)
                     }
                 }
@@ -588,17 +604,19 @@ object ScanButtons {
     /** Khung của nhóm Công cụ (nền, đệm, cuộn ngang). Trả về khung ngoài và hàng nút bên trong. */
     fun newToolsBox(ctx: Context): Pair<FrameLayout, LinearLayout> {
         val d = ctx.resources.displayMetrics.density
+        // Thanh phẳng: cùng màu nền với vùng phía sau hàng trên, không viền, không bo góc; nút canh giữa đối xứng
         val box = FrameLayout(ctx).apply {
-            setBackgroundResource(R.drawable.bg_flyout)
-            setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+            setBackgroundColor(ContextCompat.getColor(ctx, R.color.bg))
+            setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
         }
         val sc = android.widget.HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            isFillViewport = true
         }
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        sc.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        sc.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return Pair(box, row)
     }
 

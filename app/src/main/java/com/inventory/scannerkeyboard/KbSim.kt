@@ -398,10 +398,6 @@ class KbSimView(ctx: Context) : View(ctx) {
             }
             val boxW = pl.tools.third + dp(12f)
             val bx = ScanButtons.toolsPanelX(lay.toolsStyle, d, cx.toInt(), boxW.toInt(), realW.toInt()).toFloat()
-            if (!lay.toolsStyle.dock.enabled) icon(R.drawable.bg_flyout)?.let { fl ->
-                fl.setBounds(bx.toInt(), 0, (bx + boxW).toInt(), (pl.tools.second + dp(12f)).toInt())
-                fl.draw(c)
-            }
             drawButtons(c, ScanLayout.AREA_TOOLS, pl.tools.first, bx + dp(6f), dp(6f), selected)
         }
     }

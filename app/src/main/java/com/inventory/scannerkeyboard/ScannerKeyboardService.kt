@@ -172,6 +172,10 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private var suggestFieldOk = false      // ô nhập hiện tại có cho gợi ý không (không phải mật khẩu / email / URL / số...)
     private var suggestLearnOk = false      // ô nhập có cho học không (ứng dụng yêu cầu ẩn danh thì không học)
     private var suggestResetSeen = -1
+    private var clipChipText: String? = null    // nội dung chữ vừa sao chép, hiện ở ô đầu thanh gợi ý
+    private var clipChipAt = 0L
+    private val CLIP_CHIP_MS = 180_000L         // hiện trong 3 phút sau khi sao chép
+    private val chipExpire = Runnable { updateSuggestVisibility(); scheduleSuggest() }
     private val suggestRun = Runnable { refreshSuggest() }
     private var flyoutOpen = false
 
@@ -337,6 +341,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                 if (fromShow && sig == lastTextSig) return
                 lastTextSig = sig
                 if (clipStore.addText(text)) clipPanel?.refresh()
+                showClipChip(text)
             }
         } catch (_: Throwable) { }
     }
@@ -348,6 +353,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         if (item.type == ClipStore.TYPE_TEXT) {
             finishComposing()
             ic.commitText(item.text, 1)
+            if (item.text == clipChipText) { clipChipText = null; updateSuggestVisibility() }
             return
         }
         val file = clipStore.imageFile(item)
@@ -887,8 +893,10 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private fun showToolsPanel() {
         hideToolsPanel()
         val dm = resources.displayMetrics
+        // Thanh Công cụ rộng đúng bằng bàn phím (như hàng trên) nên các nút đối xứng hai bên
+        val barW = (root?.width ?: 0).let { if (it > 0) it else dm.widthPixels }
         toolsBox.measure(
-            View.MeasureSpec.makeMeasureSpec(dm.widthPixels - dp(16), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(barW, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val w = toolsBox.measuredWidth
@@ -908,8 +916,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                 tb.getLocationInWindow(tw)
                 cx = tw[0] + tb.width / 2
             }
-            // Vị trí theo bộ thông số riêng của nhóm Công cụ (cùng hàm với bản xem trước)
-            val x = ScanButtons.toolsPanelX(curLay.toolsStyle, resources.displayMetrics.density, cx, w, r.width)
+            // Vị trí: vẫn nằm ngay phía trên hàng trên như cũ (cách mép theo thông số của nhóm), nay trải đủ bề ngang
+            val x = 0
             val y = rw[1] - h - dp(curLay.toolsStyle.padBottomDp)
             val pw = PopupWindow(toolsBox, w, h, false)
             pw.isClippingEnabled = false     // cho phép nằm ngoài khung bàn phím
@@ -957,10 +965,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             r.getLocationInWindow(rl); tb.getLocationInWindow(tl)
             cx = tl[0] - rl[0] + tb.width / 2
         }
-        val w = toolsBox.measuredWidth.coerceAtLeast(1)
-        val x = ScanButtons.toolsPanelX(curLay.toolsStyle, dm.density, cx, w, if (r.width > 0) r.width else dm.widthPixels)
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(x, dp(2), dp(8), dp(4)); gravity = Gravity.START
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(0, 0, 0, 0)
         }
         r.addView(toolsBox, r.indexOfChild(topArea).coerceAtLeast(0), lp)
         toolsInline = true
@@ -1694,11 +1700,29 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         }
     }
 
-    private fun suggestActive() = ::suggestBar.isInitialized && prefs.suggestOn && mode == 1 && !searchActive
+    /** Nội dung vừa sao chép còn hiệu lực (chưa dán, chưa quá 3 phút) và được phép hiện. */
+    private fun chipText(): String? {
+        if (!prefs.clipChip) return null
+        val t = clipChipText ?: return null
+        if (SystemClock.elapsedRealtime() - clipChipAt > CLIP_CHIP_MS) { clipChipText = null; return null }
+        return t
+    }
+
+    private fun showClipChip(text: String) {
+        if (text.isBlank() || text.length > 5000) return
+        clipChipText = text
+        clipChipAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(chipExpire)
+        handler.postDelayed(chipExpire, CLIP_CHIP_MS + 500)
+        handler.post { updateSuggestVisibility(); scheduleSuggest() }
+    }
+
+    private fun suggestActive() = ::suggestBar.isInitialized && (prefs.suggestOn || chipText() != null) && mode == 1 && !searchActive
 
     private fun updateSuggestVisibility() {
         if (!::suggestBar.isInitialized) return
-        suggestBar.visibility = if (prefs.suggestOn && mode == 1 && !searchActive) View.VISIBLE else View.GONE
+        // Khi chỉ có chip (đã tắt gợi ý chữ): không hiện thanh ở ô không cho gợi ý (mật khẩu, email, URL, số...)
+        suggestBar.visibility = if (suggestActive() && (prefs.suggestOn || suggestFieldOk)) View.VISIBLE else View.GONE
         if (suggestBar.visibility != View.VISIBLE) showSuggest(emptyList(), null)
     }
 
@@ -1724,6 +1748,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             if (s == null) { tv.text = ""; tv.isEnabled = false; continue }
             tv.isEnabled = true
             when (s.kind) {
+                3 -> { tv.text = "📋 " + s.text.replace('\n', ' ').trim().let { if (it.length > 16) it.take(16) + "…" else it }; tv.setTypeface(tf, Typeface.NORMAL); tv.setTextColor(styleKb.accentColor) }
                 0 -> { tv.text = "“${s.text}”"; tv.setTypeface(tf, Typeface.ITALIC); tv.setTextColor(dim) }
                 1 -> { tv.text = s.text; tv.setTypeface(tf, Typeface.BOLD); tv.setTextColor(styleKb.accentColor) }
                 else -> { tv.text = s.text; tv.setTypeface(tf, Typeface.NORMAL); tv.setTextColor(styleKb.textColor) }
@@ -1732,7 +1757,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     }
 
     private fun scheduleSuggest() {
-        if (!::suggestBar.isInitialized || !prefs.suggestOn) return
+        if (!::suggestBar.isInitialized || !(prefs.suggestOn || prefs.clipChip)) return
         handler.removeCallbacks(suggestRun)
         handler.postDelayed(suggestRun, 30L)
     }
@@ -1742,9 +1767,12 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         val ic = currentInputConnection
         if (ic == null || !suggestFieldOk) { showSuggest(emptyList(), null); return }
         val c = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
+        val chip = if (c.valid && c.prefix.isEmpty()) chipText() else null   // chip chỉ hiện khi chưa gõ chữ nào của từ mới
+        if (!prefs.suggestOn) { showSuggest(if (chip != null) listOf(SuggestSlot(chip, 3)) else emptyList(), c); return }
         val seq = ++suggestSeq
         suggestExec.execute {
-            val slots = try { suggestStore.query(c) } catch (_: Throwable) { emptyList() }
+            val found = try { suggestStore.query(c) } catch (_: Throwable) { emptyList() }
+            val slots = if (chip != null) listOf(SuggestSlot(chip, 3)) + found.take(2) else found
             handler.post { if (seq == suggestSeq && suggestActive()) showSuggest(slots, c) }
         }
     }
@@ -1771,6 +1799,13 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         val shown = suggestCtx ?: return
         val ic = currentInputConnection ?: return
         finishComposing()
+        if (slot.kind == 3) {                       // nội dung vừa sao chép: dán nguyên văn rồi bỏ chip
+            ic.commitText(slot.text, 1)
+            clipChipText = null
+            updateSuggestVisibility()
+            scheduleSuggest()
+            return
+        }
         val now = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
         if (!now.valid || now.prefix != shown.prefix) { scheduleSuggest(); return }   // chữ đã đổi từ lúc hiện gợi ý: bỏ qua, tính lại
         ic.beginBatchEdit()

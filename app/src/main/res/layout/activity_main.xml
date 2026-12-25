@@ -393,6 +393,14 @@
                 <Switch android:id="@+id/swSuggest" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" />
             </LinearLayout>
 
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/SettingTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hiện nội dung vừa sao chép" />
+                    <TextView style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nội dung vừa sao chép (chữ) hiện ở ô đầu của thanh gợi ý trong 3 phút, chạm để dán. Không hiện ở ô mật khẩu, email, URL, số và nội dung ứng dụng đánh dấu nhạy cảm." />
+                </LinearLayout>
+                <Switch android:id="@+id/swClipChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" />
+            </LinearLayout>
+
             <TextView android:id="@+id/tvSuggestStat" style="@style/SettingDesc" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="" />
             <TextView android:id="@+id/btnSuggestClear" style="@style/BtnSecondary" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="10dp" android:text="XÓA DỮ LIỆU ĐÃ HỌC" />
         </LinearLayout>

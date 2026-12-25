@@ -145,6 +145,8 @@ class MainActivity : Activity() {
         }
         sw(R.id.swSuggest).isChecked = p.suggestOn
         sw(R.id.swSuggest).setOnCheckedChangeListener { _, on -> p.suggestOn = on }
+        sw(R.id.swClipChip).isChecked = p.clipChip
+        sw(R.id.swClipChip).setOnCheckedChangeListener { _, on -> p.clipChip = on }
         findViewById<View>(R.id.btnSuggestClear).setOnClickListener {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Xóa dữ liệu đã học?")
