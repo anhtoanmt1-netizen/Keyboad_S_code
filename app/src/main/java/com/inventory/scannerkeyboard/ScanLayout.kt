@@ -110,13 +110,13 @@ data class ScanLayout(
 
         val DEFAULT_TOP = listOf("tools", "scan", "type", "clip", "spx", "settings", "switch", "hide")
         val DEFAULT_BOTTOM = listOf("cam", "flash", "keepOn", "dim", "enter", "del")
-        val DEFAULT_TOOLS = listOf("autoEnter", "sound", "soundPick")
+        val DEFAULT_TOOLS = listOf("autoEnter", "sound", "soundPick", "emoji", "cal")
 
         /** Mọi nút có trên bàn phím; mỗi nút xuất hiện đúng một lần ở một trong ba khu vực. */
         val KEYS = DEFAULT_TOP + DEFAULT_BOTTOM + DEFAULT_TOOLS
 
         /** Nút có trạng thái bật / tắt (dùng nền kiểu công tắc, đổi màu khi đang bật). */
-        val TOGGLES = setOf("tools", "scan", "type", "clip", "cam", "flash", "keepOn", "dim", "autoEnter", "sound")
+        val TOGGLES = setOf("tools", "scan", "type", "clip", "emoji", "cal", "cam", "flash", "keepOn", "dim", "autoEnter", "sound")
         fun isToggle(key: String) = key in TOGGLES
 
         val LABELS = mapOf(
@@ -124,7 +124,7 @@ data class ScanLayout(
             "settings" to "Cài đặt", "switch" to "Đổi bàn phím", "hide" to "Ẩn bàn phím",
             "cam" to "Bật / tắt camera", "flash" to "Đèn flash", "keepOn" to "Luôn sáng", "dim" to "Giảm độ sáng",
             "del" to "Xóa", "enter" to "Enter",
-            "autoEnter" to "Tự động Enter", "sound" to "Âm thanh bàn phím", "soundPick" to "Chọn nhanh âm thanh"
+            "autoEnter" to "Tự động Enter", "sound" to "Âm thanh bàn phím", "emoji" to "Bảng Emoji", "cal" to "Lịch âm dương", "soundPick" to "Chọn nhanh âm thanh"
         )
 
         val ICONS = mapOf(
@@ -133,7 +133,7 @@ data class ScanLayout(
             "hide" to R.drawable.ic_chevron_down,
             "cam" to R.drawable.ic_camera, "flash" to R.drawable.ic_flash, "keepOn" to R.drawable.ic_sun,
             "dim" to R.drawable.ic_moon, "del" to R.drawable.ic_backspace, "enter" to R.drawable.ic_enter,
-            "autoEnter" to R.drawable.ic_enter_auto, "sound" to R.drawable.ic_volume, "soundPick" to R.drawable.ic_music
+            "autoEnter" to R.drawable.ic_enter_auto, "sound" to R.drawable.ic_volume, "emoji" to R.drawable.ic_emoji, "cal" to R.drawable.ic_calendar, "soundPick" to R.drawable.ic_music
         )
 
         /** Mô tả ngắn một dòng cho từng nút (dùng trong danh sách chọn nút và hướng dẫn). */
@@ -154,7 +154,7 @@ data class ScanLayout(
             "enter" to "Gửi phím Enter vào ô đang nhập.",
             "autoEnter" to "Tự gửi Enter sau mỗi mã quét được.",
             "sound" to "Bật / tắt âm thanh khi gõ phím.",
-            "soundPick" to "Chọn nhanh kiểu âm thanh gõ phím (1 - 8)."
+            "emoji" to "Mở bảng Emoji đầy đủ (hơn 1.900 biểu tượng theo nhóm, có mục Gần đây).", "cal" to "Mở bảng Lịch: dương lịch quốc tế kèm âm lịch Việt Nam, ngày lễ, chèn ngày vào ô nhập.", "soundPick" to "Chọn nhanh kiểu âm thanh gõ phím (1 - 8)."
         )
 
         /** Nhãn ngắn hiện dưới biểu tượng khi dock bật nhãn. */
@@ -162,7 +162,7 @@ data class ScanLayout(
             "tools" to "Công cụ", "scan" to "Quét", "type" to "Bàn phím", "clip" to "Clipboard", "spx" to "SPX", "settings" to "Cài đặt",
             "switch" to "Đổi phím", "hide" to "Ẩn", "cam" to "Camera", "flash" to "Flash", "keepOn" to "Luôn sáng",
             "dim" to "Giảm sáng", "del" to "Xóa", "enter" to "Enter", "autoEnter" to "Tự Enter", "sound" to "Âm thanh",
-            "soundPick" to "Chọn âm"
+            "emoji" to "Emoji", "cal" to "Lịch", "soundPick" to "Chọn âm"
         )
 
         val AREA_NAMES = listOf("Hàng trên", "Hàng dưới (bảng Scan)", "Nhóm Công cụ")
@@ -185,7 +185,7 @@ data class ScanLayout(
             "enter" to "ENTER: gửi phím Enter thủ công vào ô đang chọn.",
             "autoEnter" to "TỰ ENTER: tự gửi Enter sau mỗi mã quét được. Tắt nếu chỉ muốn chèn mã.",
             "sound" to "ÂM THANH PHÍM: bật / tắt âm thanh khi gõ phím.",
-            "soundPick" to "CHỌN NHANH ÂM THANH: chọn kiểu âm thanh gõ phím và nghe thử ngay."
+            "emoji" to "EMOJI: bảng biểu tượng cảm xúc đầy đủ chia theo nhóm, chạm để chèn, có mục Gần đây; phím ABC để quay lại bàn phím chữ.", "cal" to "LỊCH: dương lịch (quốc tế) và âm lịch Việt Nam, có ngày lễ, Can Chi; chạm ngày để xem chi tiết, nút Chèn để đưa ngày vào ô nhập, vuốt ngang đổi tháng.", "soundPick" to "CHỌN NHANH ÂM THANH: chọn kiểu âm thanh gõ phím và nghe thử ngay."
         )
 
         private fun readList(a: JSONArray?, seen: MutableSet<String>, allowTools: Boolean): List<String> {

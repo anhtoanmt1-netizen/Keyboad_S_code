@@ -72,6 +72,10 @@ class Prefs(context: Context) {
     var lockClipHeight: Boolean get() = getB("lockClipH", false); set(v) = putB("lockClipH", v)
     var suggestOn: Boolean get() = getB("suggestOn", true); set(v) = putB("suggestOn", v)           // thanh gợi ý văn bản
     var clipChip: Boolean get() = getB("clipChip", true); set(v) = putB("clipChip", v)               // hiện nội dung vừa sao chép trên thanh gợi ý
+    /** Emoji dùng gần đây (mới nhất đứng đầu), cách nhau bằng dấu cách. */
+    var emojiRecent: List<String>
+        get() = (sp.getString("emojiRecent", "") ?: "").split(' ').filter { it.isNotEmpty() }
+        set(v) { sp.edit().putString("emojiRecent", v.joinToString(" ")).apply() }
     var suggestReset: Int get() = getI("suggestReset", 0); set(v) = putI("suggestReset", v)         // tăng lên mỗi lần xóa dữ liệu đã học
 
     /** Thu gọn / mở rộng hai mục trong Cài đặt: "Loại mã được quét" và "Âm thanh gõ phím". */

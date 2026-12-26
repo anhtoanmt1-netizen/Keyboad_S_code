@@ -55,6 +55,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import java.io.File
 import java.util.concurrent.ExecutorService
 import kotlin.math.abs
 import java.util.concurrent.Executors
@@ -95,6 +96,9 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private lateinit var tvSearch: TextView
     private lateinit var panelScan: View
     private lateinit var panelType: LinearLayout
+    private lateinit var panelExtra: FrameLayout       // chứa bảng Emoji (chế độ 3) hoặc bảng Lịch (chế độ 4)
+    private var emojiPanel: EmojiPanel? = null
+    private var calPanel: CalendarPanel? = null
     private lateinit var btnArea: LinearLayout       // hàng nút dưới (bảng Scan)
     private lateinit var topArea: LinearLayout       // hàng nút trên (hiện ở mọi chế độ)
     private lateinit var toolsBox: FrameLayout       // nhóm Công cụ: bảng nổi phía trên bàn phím (PopupWindow)
@@ -160,6 +164,53 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private val KEEP_AFTER_SCAN_GAP_MS = 6_000L // ...và hiện lại trong khoảng này thì giữ bảng Quét
     private val KEEP_SHORT_HIDE_MS = 1_500L    // ẩn rồi hiện lại trong khoảng này: coi là chớp tắt, giữ bảng
 
+    // =====================================================================
+    //  BẢNG EMOJI VÀ BẢNG LỊCH (mở từ thanh nhóm Công cụ)
+    // =====================================================================
+
+    private val emojiCb = object : EmojiPanel.Callbacks {
+        override fun onEmoji(e: String) { finishComposing(); currentInputConnection?.commitText(e, 1) }
+        override fun onBackspace() { handleDelete() }
+        override fun onBack() { setMode(1) }
+        override fun tick() { keyClick(); keyHaptic() }
+    }
+
+    private val calCb = object : CalendarPanel.Callbacks {
+        override fun onInsert(text: String) { finishComposing(); currentInputConnection?.commitText(text, 1) }
+        override fun onBack() { setMode(1) }
+        override fun tick() { keyClick(); keyHaptic() }
+    }
+
+    /** Hiện bảng Emoji (m = 3) hoặc Lịch (m = 4) trong panelExtra; dựng lần đầu khi cần. */
+    private fun showExtra(m: Int) {
+        panelExtra.removeAllViews()
+        val v: View = if (m == 3) {
+            val p = emojiPanel ?: EmojiPanel(this, prefs, emojiCb).also { emojiPanel = it }
+            p.applyStyle(styleKb)
+            p.onShown()
+            p.view
+        } else {
+            val p = calPanel ?: CalendarPanel(this, calCb).also { calPanel = it }
+            p.applyStyle(styleKb)
+            p.onShown()
+            p.view
+        }
+        (v.parent as? ViewGroup)?.removeView(v)
+        panelExtra.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        syncExtraHeight()
+    }
+
+    /** Bảng Emoji / Lịch cao đúng bằng dãy phím gõ (cùng chỉnh chiều cao), nên đổi qua lại không giật. */
+    private fun syncExtraHeight() {
+        if (!::panelExtra.isInitialized || mode < 3) return
+        var h = 0
+        for (i in 0 until panelType.childCount) h += panelType.getChildAt(i).layoutParams.height
+        if (h <= 0) h = dp(5 * prefs.keyRowDp)
+        h += panelType.paddingTop + panelType.paddingBottom
+        val lp = panelExtra.layoutParams
+        if (lp.height != h) { lp.height = h; panelExtra.layoutParams = lp }
+    }
+
     // ----- Thanh gợi ý văn bản (học thói quen gõ + gợi ý sửa lỗi) -----
     private lateinit var suggestBar: LinearLayout
     private val sgViews = arrayOfNulls<TextView>(3)
@@ -174,6 +225,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private var suggestResetSeen = -1
     private var clipChipText: String? = null    // nội dung chữ vừa sao chép, hiện ở ô đầu thanh gợi ý
     private var clipChipAt = 0L
+    private var clipChipImage: File? = null     // ảnh vừa sao chép (nếu là ảnh)
+    private var clipChipThumb: android.graphics.Bitmap? = null
     private val CLIP_CHIP_MS = 180_000L         // hiện trong 3 phút sau khi sao chép
     private val chipExpire = Runnable { updateSuggestVisibility(); scheduleSuggest() }
     private val suggestRun = Runnable { refreshSuggest() }
@@ -184,7 +237,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     private var lastActivity = 0L                    // lần quét / bật camera gần nhất (cho tự tắt khi rảnh)
     private var tone: ToneGenerator? = null
 
-    private var mode = 1        // 0 = QUÉT, 1 = GÕ PHÍM, 2 = CLIPBOARD (mỗi lần bàn phím hiện ra luôn bắt đầu ở GÕ PHÍM, không nhớ bảng đã dùng lần trước)
+    private var mode = 1        // 0 = QUÉT, 1 = GÕ PHÍM, 2 = CLIPBOARD, 3 = EMOJI, 4 = LỊCH (mỗi lần bàn phím hiện ra luôn bắt đầu ở GÕ PHÍM, không nhớ bảng đã dùng lần trước)
     private var searchActive = false   // đang gõ từ khóa tìm kiếm Clipboard bằng bàn phím
     private var searchText = ""
     private var layer = 0       // 0 chữ, 1 ký hiệu, 2 ký hiệu phụ
@@ -332,7 +385,10 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                             ok = out.length() > 0
                         }
                     } catch (_: Throwable) { }
-                    if (ok) handler.post { clipStore.addImage(out.name); clipPanel?.refresh() } else out.delete()
+                    if (ok) {
+                        val thumb = makeThumb(out)   // hình thu nhỏ cho chip, dựng ở luồng nền
+                        handler.post { clipStore.addImage(out.name); clipPanel?.refresh(); showImageChip(out, thumb) }
+                    } else out.delete()
                 }
             } else {
                 val text = item.coerceToText(this)?.toString() ?: return
@@ -353,10 +409,16 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         if (item.type == ClipStore.TYPE_TEXT) {
             finishComposing()
             ic.commitText(item.text, 1)
-            if (item.text == clipChipText) { clipChipText = null; updateSuggestVisibility() }
+            if (item.text == clipChipText) { clearChip(); updateSuggestVisibility() }
             return
         }
-        val file = clipStore.imageFile(item)
+        pasteImageFile(clipStore.imageFile(item))
+    }
+
+    /** Dán một file ảnh: đưa thẳng vào ô nhập nếu ô nhận được, không thì đặt lên khay nhớ tạm để dán bằng thao tác của ứng dụng đó. */
+    private fun pasteImageFile(file: File?) {
+        val ic = currentInputConnection
+        if (ic == null) { Toast.makeText(this, "Không có ô nhập nào đang được chọn.", Toast.LENGTH_SHORT).show(); return }
         if (file == null || !file.exists()) { Toast.makeText(this, "Không tìm thấy file ảnh.", Toast.LENGTH_SHORT).show(); return }
         val mime = when (file.extension.lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg" }
         try {
@@ -563,6 +625,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         tvSearch = v.findViewById(R.id.tvSearch)
         panelScan = v.findViewById(R.id.panelScan)
         panelType = v.findViewById(R.id.panelType)
+        panelExtra = v.findViewById(R.id.panelExtra)
+        emojiPanel = null; calPanel = null    // khung nhìn mới: dựng lại bảng Emoji / Lịch khi cần
         btnArea = v.findViewById(R.id.btnArea)
         topArea = v.findViewById(R.id.topArea)
         buildToolsBox()
@@ -704,6 +768,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         bind(m.getValue("type"), hint("type")) { setMode(1) }
         bind(m.getValue("clip"), hint("clip")) { setMode(2) }
         bind(m.getValue("spx"), hint("spx")) { openSpx() }
+        bind(m.getValue("emoji"), hint("emoji")) { setMode(3) }
+        bind(m.getValue("cal"), hint("cal")) { setMode(4) }
         bind(m.getValue("settings"), hint("settings")) { confirmOpenSettings() }
         bind(m.getValue("switch"), hint("switch")) { showPicker() }
         bind(m.getValue("hide"), hint("hide")) { requestHideSelf(0) }
@@ -1050,7 +1116,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                             cameraBox.layoutParams.height = (startCam + dy).toInt().coerceIn(dp(120), dp(420))
                             cameraBox.requestLayout()
                         }
-                        typing() -> {
+                        typing() || mode >= 3 -> {
                             // 5 hàng phím: chia đều độ chênh cho từng hàng
                             val h = (startRow + dy / 5f).toInt().coerceIn(dp(KEY_ROW_MIN), dp(KEY_ROW_MAX))
                             for (i in 0 until panelType.childCount) panelType.getChildAt(i).layoutParams.height = h
@@ -1067,7 +1133,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
                     val density = resources.displayMetrics.density
                     when {
                         mode == 0 -> prefs.cameraHeightDp = (cameraBox.height / density).toInt().coerceIn(120, 420)
-                        typing() -> if (panelType.childCount > 0) {
+                        typing() || mode >= 3 -> if (panelType.childCount > 0) {
                             val px = panelType.getChildAt(0).layoutParams.height
                             prefs.keyRowDp = (px / density / autoRowScale()).toInt().coerceIn(KEY_ROW_MIN, KEY_ROW_MAX)
                         }
@@ -1081,7 +1147,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
 
     // ----- Hiển thị px / nhập chính xác / khóa chiều cao (riêng từng bảng: Scan, Bàn phím, Clipboard) -----
     /** 0 = Scan, 1 = Bàn phím, 2 = Clipboard. */
-    private fun heightKind(): Int = if (mode == 0) 0 else if (typing()) 1 else 2
+    private fun heightKind(): Int = if (mode == 0) 0 else if (typing() || mode >= 3) 1 else 2   // bảng Emoji / Lịch dùng chung chiều cao với dãy phím gõ
 
     private fun heightName(): String = when (heightKind()) { 0 -> "bảng Scan"; 1 -> "bảng Bàn phím"; else -> "bảng Clipboard" }
 
@@ -1126,6 +1192,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     }
 
     private fun updateHeightBar() {
+        syncExtraHeight()
         if (!::tvHeightPx.isInitialized) return
         tvHeightPx.visibility = View.VISIBLE
         btnHeightLock.visibility = View.VISIBLE
@@ -1247,6 +1314,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         sel("scan", mode == 0)
         sel("type", mode == 1)
         sel("clip", mode == 2)
+        sel("emoji", mode == 3)
+        sel("cal", mode == 4)
         if ("cam" !in customKeys) btnMap["cam"]?.setImageResource(if (scanning) R.drawable.ic_camera else R.drawable.ic_camera_off)
         if ("sound" !in customKeys) btnMap["sound"]?.setImageResource(if (prefs.keySound) R.drawable.ic_volume else R.drawable.ic_volume_off)
         if ("tools" !in customKeys) btnMap["tools"]?.setImageResource(if (flyoutOpen) R.drawable.ic_close else R.drawable.ic_tune)
@@ -1277,6 +1346,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         panelScan.visibility = if (m == 0) View.VISIBLE else View.GONE
         panelType.visibility = if (m == 1) View.VISIBLE else View.GONE
         panelClipHost.visibility = if (m == 2) View.VISIBLE else View.GONE
+        panelExtra.visibility = if (m >= 3) View.VISIBLE else View.GONE
+        if (m >= 3) showExtra(m)
         closeFlyout()
         if (m != 0) stopCamera() else if (prefs.autoStart && !scanning) startCamera()
         if (m == 2) clipPanel?.onShown()
@@ -1589,6 +1660,8 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         fxKb?.style = styleKb
         KbLook.styleTypePanel(this, panelType, styleKb, fullWidthPx())
         applyKbText()
+        emojiPanel?.applyStyle(styleKb)
+        calPanel?.applyStyle(styleKb)
         applySuggestTheme()
     }
 
@@ -1701,15 +1774,41 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
     }
 
     /** Nội dung vừa sao chép còn hiệu lực (chưa dán, chưa quá 3 phút) và được phép hiện. */
-    private fun chipText(): String? {
+    private fun chipExpired() = SystemClock.elapsedRealtime() - clipChipAt > CLIP_CHIP_MS
+
+    private fun clearChip() { clipChipText = null; clipChipImage = null; clipChipThumb = null }
+
+    /** Chip nội dung vừa sao chép còn hiệu lực: chữ (kind 3) hoặc ảnh (kind 4, text = đường dẫn file); null nếu không có. */
+    private fun chipSlot(): SuggestSlot? {
         if (!prefs.clipChip) return null
-        val t = clipChipText ?: return null
-        if (SystemClock.elapsedRealtime() - clipChipAt > CLIP_CHIP_MS) { clipChipText = null; return null }
-        return t
+        if (chipExpired()) { clearChip(); return null }
+        clipChipText?.let { return SuggestSlot(it, 3) }
+        clipChipImage?.let { if (it.exists()) return SuggestSlot(it.absolutePath, 4) }
+        return null
+    }
+
+    private fun makeThumb(f: File): android.graphics.Bitmap? = try {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= 160 && o.outHeight / (sample * 2) >= 160) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+    } catch (_: Throwable) { null }
+
+    private fun showImageChip(file: File, thumb: android.graphics.Bitmap?) {
+        clearChip()
+        clipChipImage = file
+        clipChipThumb = thumb
+        clipChipAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(chipExpire)
+        handler.postDelayed(chipExpire, CLIP_CHIP_MS + 500)
+        updateSuggestVisibility(); scheduleSuggest()
     }
 
     private fun showClipChip(text: String) {
         if (text.isBlank() || text.length > 5000) return
+        clearChip()
         clipChipText = text
         clipChipAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(chipExpire)
@@ -1717,7 +1816,7 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         handler.post { updateSuggestVisibility(); scheduleSuggest() }
     }
 
-    private fun suggestActive() = ::suggestBar.isInitialized && (prefs.suggestOn || chipText() != null) && mode == 1 && !searchActive
+    private fun suggestActive() = ::suggestBar.isInitialized && (prefs.suggestOn || chipSlot() != null) && mode == 1 && !searchActive
 
     private fun updateSuggestVisibility() {
         if (!::suggestBar.isInitialized) return
@@ -1747,7 +1846,18 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
             val s = slots.getOrNull(i)
             if (s == null) { tv.text = ""; tv.isEnabled = false; continue }
             tv.isEnabled = true
+            tv.setCompoundDrawables(null, null, null, null)
             when (s.kind) {
+ 4 -> {
+                    tv.text = " Ảnh"
+                    val th = clipChipThumb
+                    if (th != null) {
+                        val sz = dp(28)
+                        val dr = android.graphics.drawable.BitmapDrawable(resources, th).apply { setBounds(0, 0, sz, sz) }
+                        tv.setCompoundDrawables(dr, null, null, null)
+                    }
+                    tv.setTypeface(tf, Typeface.NORMAL); tv.setTextColor(styleKb.accentColor)
+                }
                 3 -> { tv.text = "📋 " + s.text.replace('\n', ' ').trim().let { if (it.length > 16) it.take(16) + "…" else it }; tv.setTypeface(tf, Typeface.NORMAL); tv.setTextColor(styleKb.accentColor) }
                 0 -> { tv.text = "“${s.text}”"; tv.setTypeface(tf, Typeface.ITALIC); tv.setTextColor(dim) }
                 1 -> { tv.text = s.text; tv.setTypeface(tf, Typeface.BOLD); tv.setTextColor(styleKb.accentColor) }
@@ -1767,12 +1877,12 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         val ic = currentInputConnection
         if (ic == null || !suggestFieldOk) { showSuggest(emptyList(), null); return }
         val c = SuggestStore.parseContext(ic.getTextBeforeCursor(60, 0))
-        val chip = if (c.valid && c.prefix.isEmpty()) chipText() else null   // chip chỉ hiện khi chưa gõ chữ nào của từ mới
-        if (!prefs.suggestOn) { showSuggest(if (chip != null) listOf(SuggestSlot(chip, 3)) else emptyList(), c); return }
+        val chip = if (c.valid && c.prefix.isEmpty()) chipSlot() else null   // chip chỉ hiện khi chưa gõ chữ nào của từ mới
+        if (!prefs.suggestOn) { showSuggest(if (chip != null) listOf(chip) else emptyList(), c); return }
         val seq = ++suggestSeq
         suggestExec.execute {
             val found = try { suggestStore.query(c) } catch (_: Throwable) { emptyList() }
-            val slots = if (chip != null) listOf(SuggestSlot(chip, 3)) + found.take(2) else found
+            val slots = if (chip != null) listOf(chip) + found.take(2) else found
             handler.post { if (seq == suggestSeq && suggestActive()) showSuggest(slots, c) }
         }
     }
@@ -1799,9 +1909,9 @@ class ScannerKeyboardService : InputMethodService(), LifecycleOwner {
         val shown = suggestCtx ?: return
         val ic = currentInputConnection ?: return
         finishComposing()
-        if (slot.kind == 3) {                       // nội dung vừa sao chép: dán nguyên văn rồi bỏ chip
-            ic.commitText(slot.text, 1)
-            clipChipText = null
+        if (slot.kind == 3 || slot.kind == 4) {     // nội dung vừa sao chép: dán rồi bỏ chip
+            if (slot.kind == 3) ic.commitText(slot.text, 1) else pasteImageFile(File(slot.text))
+            clearChip()
             updateSuggestVisibility()
             scheduleSuggest()
             return

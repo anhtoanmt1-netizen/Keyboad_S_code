@@ -248,6 +248,13 @@
         android:layout_height="wrap_content"
         android:visibility="gone" />
 
+    <!-- Bảng Emoji / Lịch (mở từ nút trong thanh nhóm Công cụ): cao đúng bằng dãy phím gõ nên đổi bảng không bị giật chiều cao -->
+    <FrameLayout
+        android:id="@+id/panelExtra"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
     <!-- Hàng cuối cùng: tên người tạo (kiểu chữ và hiệu ứng chỉnh trong Tùy chọn cho nhà phát triển) -->
     <com.inventory.scannerkeyboard.CreditView
         android:id="@+id/creditView"
